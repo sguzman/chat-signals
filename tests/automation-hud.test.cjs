@@ -44,6 +44,18 @@ async function suite(settings,hud,assert){
   eq(hud.presentation({phase:'stopped',reason:'QA_REQUIRED'},false).detail,'Automation stopped: QA required','terminal reason');
   eq(hud.presentation({phase:'stopped',reason:'CONTEXT_LIMIT',handoff:true},false).detail,'Automation stopped: Context handoff required — handoff available','opt-in handoff presentation');
   eq(hud.presentation({phase:'unexpected'},false).canStart,false,'unknown phase fail closed');
+  for(const [reason,label] of [['send-uncertain','Submission uncertain'],['insertion-failed','Draft insertion failed'],['observer-interrupted','Connection interrupted'],['observer-failed','Response failed'],['composer-unsafe','Composer changed'],['lease-unavailable','Conversation already locked'],['manual-interference','Manual interaction detected'],['budget-exhausted','Iteration budget reached']]){
+    const v=hud.presentation({phase:'stopped',reason},false);
+    eq(v.detail,'Automation stopped: '+label,reason+' diagnosis');
+    eq(v.guidance.length>0,true,reason+' guidance');
+    eq(v.canStop,false,reason+' stopped');
+  }
+  eq(hud.presentation({phase:'stopped',reason:'send-uncertain'},false).guidance.includes('No automatic retry'),true,'no blind retry guidance');
+  eq(hud.presentation({phase:'stopped',reason:'observer-limit',handoff:true},false).detail,'Automation stopped: Conversation length limit — handoff available','length offer preserved');
+  eq(hud.presentation({phase:'stopped',reason:'private exception content'},false).detail,'Automation stopped','no arbitrary text');
+  eq(hud.presentation({phase:'stopped',reason:'private exception content'},false).guidance.includes('private'),false,'fixed fallback only');
+  eq(hud.presentation({phase:'stopped',reason:'send-uncertain'},true).guidance,'','legacy conflict overrides diagnostics');
+  eq(hud.presentation({phase:'active'},false).guidance,'','no active guidance');
   return count;
 }
 test('native HUD preferences and presentation',async()=>{assert.ok(await suite(settings,hud,assert.equal)>=40);});

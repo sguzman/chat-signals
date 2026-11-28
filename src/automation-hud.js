@@ -17,6 +17,39 @@
     conflict:'Legacy Auto-Continue HUD detected — disable it first',
     error:'Automation stopped — uncertain state'
   });
+  // Fixed diagnostics; never expose exception messages or page content.
+  const recovery=Object.freeze({
+    'send-uncertain':['Submission uncertain','Inspect the latest user message and response before sending anything again. No automatic retry.'],
+    'insertion-failed':['Draft insertion failed','Inspect the composer for partial text. Nothing will be automatically retried.'],
+    'composer-unsafe':['Composer changed','Review the draft and attachments before starting a new run.'],
+    'observer-interrupted':['Connection interrupted','Check the connection and the latest response before manually deciding whether to retry.'],
+    'observer-failed':['Response failed','Inspect the site error and any existing submission. Do not resend blindly.'],
+    'observer-limit':['Limit reported','Check the site notice. Usage or account limits are not eligible for rollover.'],
+    'observer-unknown':['Uncertain page state','Inspect the conversation before starting a new run.'],
+    'lease-unavailable':['Conversation already locked','Check the other tab or legacy automation. Do not start duplicate runs.'],
+    'lease-lost':['Conversation lock lost','Verify the original run stopped before starting another.'],
+    'manual-interference':['Manual interaction detected','Automation is stopped. Review the conversation before starting again.'],
+    'identity-changed':['Conversation changed','Review the current conversation. Automation does not resume on navigation.'],
+    'unsafe-or-changed-page':['Page unavailable or changed','Inspect the page and disable any duplicate automation before restarting.'],
+    'expired':['Run expired','Inspect the last response and remaining work before starting a new run.'],
+    'budget-exhausted':['Iteration budget reached','Review the remaining project work before authorizing another run.'],
+    'active-response-ambiguous':['Response ownership uncertain','Wait for the response to finish and inspect it before starting again.'],
+    'completion-changed':['Completion changed','Inspect the latest response before starting again.'],
+    'reply-mismatch':['Response mismatch','Inspect the latest user and assistant messages.'],
+    'marker-changed':['Status marker changed','Review the final status marker. Nothing was retried.'],
+    'missing-status':['No final status marker','Check the completed reply for an unambiguous final status marker.'],
+    'invalid-marker':['Invalid status marker','Review the final status marker.'],
+    'multiple-statuses':['Conflicting status markers','Review the final status marker.'],
+    'nonfinal-status':['Status marker not final','Review the completed reply.'],
+    'ALL_DONE':['Project completed','Review the result. No further continuation is scheduled.'],
+    'QA_REQUIRED':['QA required','Complete the requested testing before authorizing further work.'],
+    'INPUT_REQUIRED':['Human input required','Resolve the requested decision before starting again.'],
+    'BLOCKED':['Project blocked','Resolve the blocker before starting again.'],
+    'CONTEXT_LIMIT':['Context handoff required','Use the verified handoff offer if available, otherwise prepare a checkpoint manually.']
+  });
+  function diagnostic(reason){
+    return Object.prototype.hasOwnProperty.call(recovery,reason)?recovery[reason]:null;
+  }
   function presentation(snapshot,blocked){
     const phase=Object.prototype.hasOwnProperty.call(phases,snapshot?.phase)?snapshot.phase:'unavailable';
     const active=['acquiring','armed','active','settling','delay','waiting','inserting','sent'].includes(phase);
@@ -32,11 +65,14 @@
     const reason=snapshot?.reason;
     if(!blocked&&phase==='stopped'&&Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
       detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
+    const advice=!blocked&&phase==='stopped'?diagnostic(reason):null;
+    if(advice&&!Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
+      detail+=': '+(reason==='observer-limit'&&snapshot.handoff===true?'Conversation length limit':advice[0]);
     if(!blocked&&phase==='stopped'&&snapshot.handoff===true){
-      if(reason==='observer-limit')detail+=': Conversation length limit';
       if(['CONTEXT_LIMIT','observer-limit'].includes(reason))detail+=' — handoff available';
     }
-    return Object.freeze({detail,canStart:!blocked&&!active&&phase!=='unavailable',canStop:active,active});
+    const guidance=phase==='stopped'&&!blocked?(advice?.[1]||(reason==='stopped'?'':'Inspect the latest response and draft before starting again. No automatic retry.')):'';
+    return Object.freeze({detail,guidance,canStart:!blocked&&!active&&phase!=='unavailable',canStop:active,active});
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
@@ -59,6 +95,7 @@
     toggle.setAttribute('aria-label','Automation settings');
     const status=add(section,'div');status.id='status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
+    const guidance=add(section,'small');guidance.id='recovery-guidance';guidance.hidden=true;
     const handoff=add(section,'small');handoff.hidden=true;
     const handoffPanel=add(section,'div');handoffPanel.id='handoff-panel';handoffPanel.hidden=true;
     add(handoffPanel,'small','Paste a concise project checkpoint (up to 4096 characters). Only use context you intend to send.');
@@ -83,8 +120,9 @@
       if(disposed)return;
       const view=presentation(current,Boolean(doc.getElementById(LEGACY)));
       if(status.textContent!==view.detail)status.textContent=view.detail;
+      guidance.hidden=!view.guidance;if(guidance.textContent!==view.guidance)guidance.textContent=view.guidance;
       handoff.hidden=!(current.phase==='stopped'&&current.handoff===true&&!doc.getElementById(LEGACY));
-      handoff.textContent=handoff.hidden?'':'Use a bounded project checkpoint in a new chat in the same project. Keep this chat. Remaining automatic sends: '+current.remaining+'. No automatic transfer yet.';
+      handoff.textContent=handoff.hidden?'':'Use a bounded project checkpoint in a new chat in the same project. Keep this chat. Remaining automatic sends: '+current.remaining+'. No automatic submission or rearm.';
       handoffPanel.hidden=handoff.hidden||typeof onPrepareCheckpoint!=='function';
       if(handoffPanel.hidden)clearCheckpoint();
       openDestination.disabled=current.navigationAttempted===true||typeof onOpenDestination!=='function';
