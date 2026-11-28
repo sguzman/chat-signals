@@ -212,17 +212,21 @@ try{
  await h.page.evaluate(()=>document.querySelector('nav a').href='/g/g-p-synthetic/project');
  const opened=context.waitForEvent('page');
  await press(h,'Open project / new chat');
- const next=await opened;await next.waitForURL(landing);
+ const next=await opened;await next.waitForURL(landing,{waitUntil:'domcontentloaded'});
+ // A browser-created tab may emit its page event before the intercepted
+ // landing document has initialized. Assert the fixture actually loaded.
+ await next.waitForFunction(()=>Array.isArray(window.syntheticSends),{},{timeout:10000});
+ await next.waitForSelector('#chat-signals-automation-hud');
  assert.equal(h.page.url(),handoffRoute,'source route preserved');
  assert.deepEqual(await next.evaluate(()=>window.syntheticSends),[],'destination has no submitted text');
  await h.page.bringToFront();
  const openButton=(await hud(h)).find(n=>n.nodeName==='BUTTON'&&label(n)==='Open project / new chat');
  assert.ok(openButton&&attr(openButton,'disabled')!==null,'one-shot navigation disabled');
  const destination={page:next,cdp:await context.newCDPSession(next)};
- await next.waitForSelector('#chat-signals-automation-hud');
+ assert.ok((await hud(destination)).some(n=>attr(n,'id')==='received-checkpoint'&&attr(n,'hidden')!==null),'landing cannot expose checkpoint');
  await next.evaluate(url=>{document.querySelector('#turns').replaceChildren();history.pushState({},'',url);window.dispatchEvent(new PopStateEvent('popstate'));},assigned);
  await waitFor(destination,async()=>await next.evaluate(()=>document.documentElement.dataset.chatSignalsState==='idle'),'destination observer idle');
- await waitFor(destination,async()=>Object.values(await slots()).some(x=>x.automation?.state.phase==='idle'&&x.documentToken!==undefined&&x.key!==undefined)&& (await hud(destination)).some(n=>n.nodeName==='BUTTON'&&label(n)==='Receive checkpoint'&&attr(n,'hidden')===null),'destination review ready');
+ await waitFor(destination,async()=>Object.values(await slots()).some(x=>x.automation?.state.phase==='idle'&&x.documentToken!==undefined&&x.key!==undefined)&& (await hud(destination)).some(n=>n.nodeName==='BUTTON'&&label(n)==='Receive checkpoint'&&attr(n,'hidden')===null&&attr(n,'disabled')===null),'destination review ready');
  await press(destination,'Receive checkpoint');
  await waitFor(destination,async()=> (await hud(destination)).some(n=>attr(n,'id')==='received-checkpoint'&&attr(n,'hidden')===null),'destination review received');
  const received=(await hud(destination)).find(n=>attr(n,'id')==='received-checkpoint');

@@ -40,7 +40,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -74,6 +74,7 @@
     const receivePanel=add(section,'div');receivePanel.hidden=true;
     const receive=add(receivePanel,'button','Receive checkpoint');receive.type='button';
     const received=add(receivePanel,'textarea');received.id='received-checkpoint';received.readOnly=true;received.rows=4;received.hidden=true;
+    const copyReceived=add(receivePanel,'button','Copy received prompt');copyReceived.type='button';copyReceived.hidden=true;
     const receiveInfo=add(receivePanel,'small');
     const panel=add(section,'div');panel.id='settings';panel.hidden=true;
     toggle.setAttribute('aria-expanded','false');
@@ -90,6 +91,7 @@
       receivePanel.hidden=Boolean(doc.getElementById(LEGACY))||(!current.reviewAvailable&&!current.review);
       receive.hidden=!!current.review;receive.disabled=!loaded||busy||typeof onClaimReview!=='function';
       received.hidden=receivePanel.hidden||!current.review;received.value=received.hidden?'':current.review.text;
+      copyReceived.hidden=received.hidden||typeof onReviewText!=='function';
       if(receivePanel.hidden)receiveInfo.textContent='';
       else if(current.review)receiveInfo.textContent='Review only — '+current.review.remaining+' original automatic sends remaining. Copy manually. Nothing sent or armed.';
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
@@ -197,6 +199,18 @@
       try{if(!await onClaimReview()&&!disposed&&!receivePanel.hidden)receiveInfo.textContent='No verified pending handoff. Use manual fallback.';}
       catch{if(!disposed&&!receivePanel.hidden)receiveInfo.textContent='Handoff unavailable. Use manual fallback.';}
       finally{if(!disposed)render();}
+    });
+    copyReceived.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||copyReceived.hidden||receivePanel.hidden)return;
+      const text=onReviewText();
+      if(!text||text!==received.value)return;
+      const fallback=()=>{if(!disposed&&!received.hidden){received.focus();received.select();receiveInfo.textContent='Clipboard unavailable. Copy the selected prompt manually.';}};
+      try{
+        if(!win.navigator.clipboard?.writeText)throw Error('clipboard-unavailable');
+        Promise.resolve(win.navigator.clipboard.writeText(text)).then(()=>{
+          if(!disposed&&!received.hidden)receiveInfo.textContent='Copied. Paste manually; nothing has been sent or armed.';
+        },fallback);
+      }catch{fallback();}
     });
     // Closed shadow DOM retargets keyboard events; stop page-level type-to-chat
     // shortcuts at capture without suppressing native input default actions.

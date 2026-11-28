@@ -152,8 +152,14 @@
      let response;try{response=await owner.claimHandoff({fresh:true,uiScopeConfirmed:true,composerSafe:true});}catch{return false;}
      const after=targetProof(),r=response?.review;
      if(generation!==claimGeneration||!after||before.route!==after.route||before.document!==after.document||before.revision!==after.revision||before.editor!==after.editor||response?.ok!==true||r?.kind!=='review-only'||typeof r.text!=='string'||!r.text||r.text.length>4608||!Number.isSafeInteger(r.expiresAt)||r.expiresAt<=Date.now()||r.expiresAt>Date.now()+120000||r.destination?.chat!==after.scope.chat||r.destination.kind!==after.scope.kind||r.destination.scope!==after.scope.scope||r.targetDocument!==after.document.split(':')[0]||!Number.isSafeInteger(r.budget?.max)||r.budget.max<1||r.budget.max>100||!Number.isSafeInteger(r.budget.used)||r.budget.used<0||r.budget.used>=r.budget.max)return false;
-     review={text:r.text,budget:{max:r.budget.max,used:r.budget.used,rollovers:r.budget.rollovers},expiresAt:r.expiresAt};
+     review={text:r.text,budget:{max:r.budget.max,used:r.budget.used,rollovers:r.budget.rollovers},expiresAt:r.expiresAt,route:after.route,document:after.document,revision:after.revision,editor:after.editor};
      reviewTimer=win.setTimeout(clearReview,Math.max(0,r.expiresAt-Date.now()));show();return true;
+   }
+   function reviewText(){
+     if(!review)return null;
+     const p=targetProof();
+     if(Date.now()>=review.expiresAt||!p||p.route!==review.route||p.document!==review.document||p.revision!==review.revision||p.editor!==review.editor){clearReview();return null;}
+     return review.text;
    }
    function routeChanged(){
      clearReview();
@@ -226,7 +232,7 @@
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
+       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onReviewText:reviewText,onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
