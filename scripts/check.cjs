@@ -12,7 +12,7 @@ for(const p of ['README.md','AGENTS.md','docs/AUTOPSY.md','docs/SOURCES.md',
  'src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
  assert.ok(fs.existsSync(path.join(root,p)),'missing '+p);
 }
-const automation=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts','metadata','publisher'].map(name=>'src/automation-'+name+'.js').concat(['src/rollover-policy.js','src/rollover-transaction.js','src/rollover-evidence.js','src/rollover-checkpoint.js']);
+const automation=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts','metadata','publisher'].map(name=>'src/automation-'+name+'.js').concat(['src/rollover-policy.js','src/rollover-transaction.js','src/rollover-evidence.js','src/rollover-checkpoint.js','src/rollover-navigation.js']);
 for(const p of [...automation,'src/automation-registry.js','tests/automation-browser.html','scripts/automation-browser-check.cjs'])
  assert.ok(fs.existsSync(path.join(root,p)),'missing '+p);
 const loaded=source.content_scripts[0].js;

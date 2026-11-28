@@ -43,6 +43,7 @@
         "src/rollover-transaction.js",
         "src/rollover-evidence.js",
         "src/rollover-checkpoint.js",
+        "src/rollover-navigation.js",
         "src/content.js"
       ],
       "run_at": "document_idle",

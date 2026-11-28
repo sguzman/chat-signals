@@ -40,7 +40,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -68,8 +68,9 @@
     const preview=add(handoffPanel,'textarea');preview.id='checkpoint-preview';preview.readOnly=true;preview.rows=4;preview.hidden=true;
     preview.setAttribute('aria-label','Resume prompt preview');
     const copy=add(handoffPanel,'button','Copy resume prompt');copy.type='button';copy.hidden=true;
+    const openDestination=add(handoffPanel,'button','Open project / new chat');openDestination.type='button';openDestination.hidden=true;
     const handoffFeedback=add(handoffPanel,'small');handoffFeedback.setAttribute('role','status');
-    function clearCheckpoint(){checkpoint.value='';preview.value='';preview.hidden=true;copy.hidden=true;handoffFeedback.textContent='';}
+    function clearCheckpoint(){checkpoint.value='';preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;handoffFeedback.textContent='';}
     const panel=add(section,'div');panel.id='settings';panel.hidden=true;
     toggle.setAttribute('aria-expanded','false');
     const inputs=new Map();
@@ -81,6 +82,7 @@
       handoff.textContent=handoff.hidden?'':'Use a bounded project checkpoint in a new chat in the same project. Keep this chat. Remaining automatic sends: '+current.remaining+'. No automatic transfer yet.';
       handoffPanel.hidden=handoff.hidden||typeof onPrepareCheckpoint!=='function';
       if(handoffPanel.hidden)clearCheckpoint();
+      openDestination.disabled=current.navigationAttempted===true||typeof onOpenDestination!=='function';
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
       stop.disabled=!view.canStop||typeof onStop!=='function';
       for(const input of inputs.values())input.disabled=!loaded||busy;
@@ -137,13 +139,13 @@
     });
     checkpoint.addEventListener('input',e=>{
       if(!e.isTrusted)return;
-      preview.value='';preview.hidden=true;copy.hidden=true;handoffFeedback.textContent='';
+      preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;handoffFeedback.textContent='';
     });
     prepare.addEventListener('click',e=>{
       if(!e.isTrusted||disposed||handoffPanel.hidden)return;
       const text=onPrepareCheckpoint(checkpoint.value);
-      if(typeof text!=='string'||!text||text.length>4608){preview.value='';preview.hidden=true;copy.hidden=true;handoffFeedback.textContent='Checkpoint unavailable or too long.';return;}
-      preview.value=text;preview.hidden=false;copy.hidden=false;
+      if(typeof text!=='string'||!text||text.length>4608){preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;handoffFeedback.textContent='Checkpoint unavailable or too long.';return;}
+      preview.value=text;preview.hidden=false;copy.hidden=false;openDestination.hidden=typeof onOpenDestination!=='function';
       handoffFeedback.textContent='Review this prompt before copying. Open a new chat in the same project and paste it manually.';
     });
     copy.addEventListener('click',e=>{
@@ -160,6 +162,22 @@
           if(!disposed&&!handoffPanel.hidden){preview.focus();preview.select();handoffFeedback.textContent='Clipboard unavailable. Copy the selected prompt manually.';}
         });
       }catch{preview.focus();preview.select();handoffFeedback.textContent='Clipboard unavailable. Copy the selected prompt manually.';}
+    });
+    openDestination.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||handoffPanel.hidden||preview.hidden||openDestination.disabled)return;
+      const text=onPrepareCheckpoint(checkpoint.value);
+      if(!text||text!==preview.value){clearCheckpoint();return;}
+      // No context is transmitted. The destination is only a landing page.
+      const result=onOpenDestination(checkpoint.value);
+      if(result==='attempted'){
+        openDestination.disabled=true;
+        handoffFeedback.textContent='Opening requested. Verify the new tab and create a chat there. Copy/paste the reviewed prompt manually.';
+      }else if(result==='unavailable'){
+        handoffFeedback.textContent='No unique matching new-chat link found. Open the correct project manually.';
+      }else{
+        openDestination.disabled=true;
+        handoffFeedback.textContent='Navigation uncertain. Check the browser; no automatic retry.';
+      }
     });
     // Closed shadow DOM retargets keyboard events; stop page-level type-to-chat
     // shortcuts at capture without suppressing native input default actions.

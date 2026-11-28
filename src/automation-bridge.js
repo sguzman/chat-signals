@@ -4,7 +4,7 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false;
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -34,11 +34,11 @@
    function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
    function show(){
      const offered=handoff?.snapshot()?.phase==='offered';
-     hud?.update({...metadataView,handoff:offered,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
+     hud?.update({...metadataView,handoff:offered,navigationAttempted:navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
    }
    function clearHandoff(reason='cancelled'){
      if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
-     handoff?.stop(reason);handoff=null;handoffWitness=null;
+     handoff?.stop(reason);handoff=null;handoffWitness=null;navigation=null;
      if(!disposed)show();
    }
    function offerHandoff(e,v){
@@ -74,6 +74,7 @@
      const offered=tx.begin({optIn:true,trigger,source,budget:{max:v.max,used:v.count,rollovers:0},proof});
      if(!offered)return;
      handoff=tx;handoffWitness={route:e.route,document:e.document,epoch:e.epoch,trigger,noticeToken};
+     navigation=root.ChatSignalsRolloverNavigation?.create({open:(...args)=>win.open(...args)});
      handoffTimer=win.setTimeout(()=>{clearHandoff('expired');},policy.TTL);
    }
    function prepareCheckpoint(value){
@@ -92,6 +93,17 @@
        clearHandoff('source-changed');return null;
      }
      return root.ChatSignalsRolloverCheckpoint?.prompt(value)||null;
+   }
+   function openDestination(value){
+     if(!navigation||navigation.attempted())return 'uncertain';
+     if(!prepareCheckpoint(value))return 'unavailable';
+     const api=root.ChatSignalsRolloverNavigation,colors=root.ChatSignalsColor;
+     const source=root.ChatSignalsRolloverEvidence?.scopeFromURL(win.location.href,colors);
+     const url=source&&api?.find(doc,source,colors,el=>win.getComputedStyle(el));
+     if(!url)return 'unavailable';
+     const attempted=navigation.launch(url,{trusted:true,sourceCurrent:true,confirmed:true,verifiedLink:true});
+     show();
+     return attempted?'attempted':'uncertain';
    }
    function routeChanged(){
      clearHandoff('route-changed');noticeProjection?.clear();noticeOptIn=false;
@@ -162,7 +174,7 @@
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onStart:prefs=>{clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
+       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onStart:prefs=>{clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}

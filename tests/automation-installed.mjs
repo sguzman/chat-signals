@@ -14,9 +14,10 @@ const profile=path.join(temp,'profile');
 const names=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts'];
 const route='https://chatgpt.com/c/synthetic-automation-installed';
 const handoffRoute='https://chatgpt.com/g/g-p-synthetic/c/synthetic-handoff';
+const landing='https://chatgpt.com/g/g-p-synthetic/project';
 const noticeRoutes=['strict','ambiguous','mixed'].map(kind=>'https://chatgpt.com/g/g-p-synthetic/c/synthetic-notice-'+kind);
 const html=`<!doctype html><html><head><title>Synthetic automation</title></head><body>
-<main><section id="turns">
+<nav><a aria-label="New chat in project" href="/g/g-p-synthetic/project">New chat in project</a></nav><main><section id="turns">
 <article data-testid="conversation-turn-old-user"><div data-message-author-role="user" data-message-id="old-user">Synthetic old user</div></article>
 <article data-testid="conversation-turn-old-assistant"><div data-message-author-role="assistant" data-message-id="old-assistant"><div class="markdown"><p>[[CONTINUE]]</p></div></div><button type="button" aria-label="Copy">Copy</button></article>
 </section>
@@ -65,7 +66,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged],viewport:{width:1280,height:850}});
- await context.route('**/*',r=>[route,handoffRoute,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route('**/*',r=>[route,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -203,6 +204,21 @@ try{
  assert.ok(previewValue.value.endsWith('Synthetic repo checkpoint: finish test gate.'),'exact explicit checkpoint');
  assert.equal(JSON.stringify(await worker.evaluate(async()=>chrome.storage.local.get(null))).includes('Synthetic repo checkpoint'),false,'checkpoint not persisted');
  assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),['synthetic handoff request'],'no rollover send');
+ // A mismatched project link must not open a tab.
+ await h.page.evaluate(()=>document.querySelector('nav a').href='/g/g-p-other/project');
+ await press(h,'Open project / new chat');
+ assert.equal(context.pages().length,pageCount,'wrong scope refused');
+ await h.page.evaluate(()=>document.querySelector('nav a').href='/g/g-p-synthetic/project');
+ const opened=context.waitForEvent('page');
+ await press(h,'Open project / new chat');
+ const next=await opened;await next.waitForURL(landing);
+ assert.equal(h.page.url(),handoffRoute,'source route preserved');
+ assert.deepEqual(await next.evaluate(()=>window.syntheticSends),[],'destination has no submitted text');
+ await h.page.bringToFront();
+ const openButton=(await hud(h)).find(n=>n.nodeName==='BUTTON'&&label(n)==='Open project / new chat');
+ assert.ok(openButton&&attr(openButton,'disabled')!==null,'one-shot navigation disabled');
+ await next.close();
+ console.log('PASS: source-preserving explicit destination opening, wrong scope rejection and no transfer');
  await h.page.locator('#prompt-textarea').click();
  await waitFor(h,async()=>!(await status(h)).includes('handoff available'),'manual intervention clears offer');
  const cleared=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-preview');
