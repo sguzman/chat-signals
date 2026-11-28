@@ -27,3 +27,5 @@ Use closed shadow UI with independently persisted boolean preferences, scoped li
 ## Status
 
 Audit complete; no M6 feature active yet. Next implement current-message navigation and independent preferences. M5 installed focus/pause verification remains pending; do not claim dashboard completion or automatic lineage. 
+
+M6 current-message jump initial implementation: independent default-off boolean, trusted previous/next buttons inside the existing HUD (rather than adding a separate floating overlay), disabled during active automation, legacy class conflict detection, bounded sibling traversal of mounted turn wrappers and nearest vertical start selection without reading reply text. No virtualization probing, automatic scroll, or new permission. Synthetic model assertions cover tall turns/boundaries; installed/live geometry QA still needed. Full legacy safe-gutter and split-shell parity not asserted. Next sticky copy.

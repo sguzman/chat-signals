@@ -240,7 +240,10 @@
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onReviewText:reviewText,onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
+       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onReviewText:reviewText,onMessageJump:direction=>{
+         if(disposed||!connected()||!['idle','stopped'].includes(metadataView.phase)||!owner.live()?.main)return 'unavailable';
+         return root.ChatSignalsQoLJump?.jump(doc,win,direction)||'unavailable';
+       },onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}

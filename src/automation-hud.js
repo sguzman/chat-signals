@@ -76,7 +76,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText,onMessageJump}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -94,6 +94,9 @@
     for(const b of [start,stop,toggle])b.type='button';
     toggle.setAttribute('aria-label','Automation settings');
     const status=add(section,'div');status.id='status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    const tools=add(section,'div');tools.id='message-jump';tools.hidden=true;
+    const up=add(tools,'button','↑ Previous message'),down=add(tools,'button','↓ Next message');
+    up.type=down.type='button';
     const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
     const guidance=add(section,'small');guidance.id='recovery-guidance';guidance.hidden=true;
     const handoff=add(section,'small');handoff.hidden=true;
@@ -132,6 +135,8 @@
       copyReceived.hidden=received.hidden||typeof onReviewText!=='function';
       if(receivePanel.hidden)receiveInfo.textContent='';
       else if(current.review)receiveInfo.textContent='Review only — '+current.review.remaining+' original automatic sends remaining. Copy manually. Nothing sent or armed.';
+      tools.hidden=!loaded||prefs.messageJump!==true||typeof onMessageJump!=='function'||Boolean(doc.querySelector('.sm-current-message-jump,.sm-next-message-jump'));
+      up.disabled=down.disabled=busy||view.active;
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
       stop.disabled=!view.canStop||typeof onStop!=='function';
       for(const input of inputs.values())input.disabled=!loaded||busy;
@@ -143,7 +148,7 @@
     }
     function save(key,value){
       if(disposed||!loaded||!settings.valid(key,value)){syncInputs();return;}
-      prefs=settings.normalize({...prefs,[key]:value});syncInputs();
+      prefs=settings.normalize({...prefs,[key]:value});syncInputs();render();
       // Serialize changes in this HUD. The run gets a separate immutable snapshot.
       writeChain=writeChain.then(()=>store.write(key,value)).then(()=>{
         if(!disposed)notice.textContent='';
@@ -161,6 +166,14 @@
     const handoffToggle=add(handoffLabel,'input');handoffToggle.type='checkbox';
     inputs.set('rolloverOffer',handoffToggle);
     handoffToggle.addEventListener('change',e=>{if(e.isTrusted)save('rolloverOffer',handoffToggle.checked);});
+    const jumpLabel=add(panel,'label','Current-message navigation');
+    const jumpToggle=add(jumpLabel,'input');jumpToggle.type='checkbox';inputs.set('messageJump',jumpToggle);
+    jumpToggle.addEventListener('change',e=>{if(e.isTrusted)save('messageJump',jumpToggle.checked);});
+    for(const [button,direction] of [[up,'up'],[down,'down']])button.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||tools.hidden||button.disabled||prefs.messageJump!==true)return;
+      let result;try{result=onMessageJump(direction);}catch{result='unavailable';}
+      notice.textContent=result==='moved'?'':result==='boundary'?'No further mounted message in that direction.':result==='legacy'?'Disable the legacy message-jump script first.':'Message navigation unavailable.';
+    });
     const table=add(panel,'table'),head=add(add(table,'thead'),'tr');
     for(const label of ['Event','Desktop','Sound'])add(head,'th',label);
     const tbody=add(table,'tbody');

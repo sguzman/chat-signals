@@ -9,6 +9,9 @@ async function suite(settings,hud,assert){
   const store=settings.createStore({async get(keys){return Object.fromEntries(keys.filter(k=>k in data).map(k=>[k,data[k]]));},async set(values){writes.push(values);Object.assign(data,values);}});
   const initial=await store.read();
   eq(initial.rolloverOffer,false,'handoff disabled by default');
+  eq(initial.messageJump,false,'jump disabled by default');
+  eq(settings.normalize({messageJump:true}).messageJump,true,'independent jump preference');
+  eq(settings.normalize({messageJump:'true'}).messageJump,false,'reject nonboolean jump preference');
   eq(settings.runSettings({rolloverOffer:true}).rolloverOffer,true,'explicit handoff preference');
   eq(settings.runSettings({rolloverOffer:'true'}).rolloverOffer,false,'invalid preference rejected');
   eq(initial.max,30,'max default');eq(initial.delay,3,'delay default');eq(initial.waitMinutes,3,'wait default');
