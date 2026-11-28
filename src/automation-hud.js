@@ -40,7 +40,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -71,6 +71,10 @@
     const openDestination=add(handoffPanel,'button','Open project / new chat');openDestination.type='button';openDestination.hidden=true;
     const handoffFeedback=add(handoffPanel,'small');handoffFeedback.setAttribute('role','status');
     function clearCheckpoint(){checkpoint.value='';preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;handoffFeedback.textContent='';}
+    const receivePanel=add(section,'div');receivePanel.hidden=true;
+    const receive=add(receivePanel,'button','Receive checkpoint');receive.type='button';
+    const received=add(receivePanel,'textarea');received.id='received-checkpoint';received.readOnly=true;received.rows=4;received.hidden=true;
+    const receiveInfo=add(receivePanel,'small');
     const panel=add(section,'div');panel.id='settings';panel.hidden=true;
     toggle.setAttribute('aria-expanded','false');
     const inputs=new Map();
@@ -83,6 +87,11 @@
       handoffPanel.hidden=handoff.hidden||typeof onPrepareCheckpoint!=='function';
       if(handoffPanel.hidden)clearCheckpoint();
       openDestination.disabled=current.navigationAttempted===true||typeof onOpenDestination!=='function';
+      receivePanel.hidden=Boolean(doc.getElementById(LEGACY))||(!current.reviewAvailable&&!current.review);
+      receive.hidden=!!current.review;receive.disabled=!loaded||busy||typeof onClaimReview!=='function';
+      received.hidden=receivePanel.hidden||!current.review;received.value=received.hidden?'':current.review.text;
+      if(receivePanel.hidden)receiveInfo.textContent='';
+      else if(current.review)receiveInfo.textContent='Review only — '+current.review.remaining+' original automatic sends remaining. Copy manually. Nothing sent or armed.';
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
       stop.disabled=!view.canStop||typeof onStop!=='function';
       for(const input of inputs.values())input.disabled=!loaded||busy;
@@ -167,13 +176,13 @@
       if(!e.isTrusted||disposed||handoffPanel.hidden||preview.hidden||openDestination.disabled)return;
       const text=onPrepareCheckpoint(checkpoint.value);
       if(!text||text!==preview.value){clearCheckpoint();return;}
-      // No context is transmitted. The destination is only a landing page.
+      // Checkpoint stays in isolated worker memory until a verified claim.
       openDestination.disabled=true;
       let result;try{result=await onOpenDestination(checkpoint.value);}catch{result='uncertain';}
       if(disposed||handoffPanel.hidden)return;
       if(result==='attempted'){
         openDestination.disabled=true;
-        handoffFeedback.textContent='Opening requested. Verify the new tab and create a chat there. Copy/paste the reviewed prompt manually.';
+        handoffFeedback.textContent='Opening requested. Create a new chat in the same project, then use Receive checkpoint if available. Manual copy remains available.';
       }else if(result==='unavailable'){
         render();
         handoffFeedback.textContent='No unique matching new-chat link found. Open the correct project manually.';
@@ -182,13 +191,20 @@
         handoffFeedback.textContent='Navigation uncertain. Check the browser; no automatic retry.';
       }
     });
+    receive.addEventListener('click',async e=>{
+      if(!e.isTrusted||disposed||receivePanel.hidden||receive.disabled)return;
+      receive.disabled=true;
+      try{if(!await onClaimReview()&&!disposed&&!receivePanel.hidden)receiveInfo.textContent='No verified pending handoff. Use manual fallback.';}
+      catch{if(!disposed&&!receivePanel.hidden)receiveInfo.textContent='Handoff unavailable. Use manual fallback.';}
+      finally{if(!disposed)render();}
+    });
     // Closed shadow DOM retargets keyboard events; stop page-level type-to-chat
     // shortcuts at capture without suppressing native input default actions.
     const keyGuard=e=>{if(e.composedPath().includes(host))e.stopImmediatePropagation();};
     for(const type of ['keydown','keypress','keyup'])win.addEventListener(type,keyGuard,true);
     doc.body.append(host);syncInputs();render();
     const dispose=()=>{
-      if(disposed)return;disposed=true;clearCheckpoint();
+      if(disposed)return;disposed=true;clearCheckpoint();received.value='';
       for(const type of ['keydown','keypress','keyup'])win.removeEventListener(type,keyGuard,true);
       win.removeEventListener('pagehide',dispose);host.remove();
     };

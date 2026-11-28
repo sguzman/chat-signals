@@ -15,6 +15,7 @@ const names=['core','settings','hud','observer','controller','dom','runtime','br
 const route='https://chatgpt.com/c/synthetic-automation-installed';
 const handoffRoute='https://chatgpt.com/g/g-p-synthetic/c/synthetic-handoff';
 const landing='https://chatgpt.com/g/g-p-synthetic/project';
+const assigned='https://chatgpt.com/g/g-p-synthetic/c/synthetic-handoff-destination';
 const noticeRoutes=['strict','ambiguous','mixed'].map(kind=>'https://chatgpt.com/g/g-p-synthetic/c/synthetic-notice-'+kind);
 const html=`<!doctype html><html><head><title>Synthetic automation</title></head><body>
 <nav><a aria-label="New chat in project" href="/g/g-p-synthetic/project">New chat in project</a></nav><main><section id="turns">
@@ -217,8 +218,20 @@ try{
  await h.page.bringToFront();
  const openButton=(await hud(h)).find(n=>n.nodeName==='BUTTON'&&label(n)==='Open project / new chat');
  assert.ok(openButton&&attr(openButton,'disabled')!==null,'one-shot navigation disabled');
+ const destination={page:next,cdp:await context.newCDPSession(next)};
+ await next.waitForSelector('#chat-signals-automation-hud');
+ await next.evaluate(url=>{document.querySelector('#turns').replaceChildren();history.pushState({},'',url);window.dispatchEvent(new PopStateEvent('popstate'));},assigned);
+ await waitFor(destination,async()=>await next.evaluate(()=>document.documentElement.dataset.chatSignalsState==='idle'),'destination registered idle');
+ await press(destination,'Receive checkpoint');
+ await waitFor(destination,async()=> (await hud(destination)).some(n=>attr(n,'id')==='received-checkpoint'&&attr(n,'hidden')===null),'destination review received');
+ const received=(await hud(destination)).find(n=>attr(n,'id')==='received-checkpoint');
+ const {object:receivedObject}=await destination.cdp.send('DOM.resolveNode',{nodeId:received.nodeId});
+ const {result:receivedValue}=await destination.cdp.send('Runtime.callFunctionOn',{objectId:receivedObject.objectId,functionDeclaration:'function(){return this.value;}',returnByValue:true});
+ assert.equal(receivedValue.value,previewValue.value,'one-use exact checkpoint delivery');
+ assert.deepEqual(await next.evaluate(()=>window.syntheticSends),[],'review never submits');
+ assert.equal(JSON.stringify(await slots()).includes('Synthetic repo checkpoint'),false,'no session checkpoint storage');
  await next.close();
- console.log('PASS: source-preserving explicit destination opening, wrong scope rejection and no transfer');
+ console.log('PASS: source-preserving destination opening and one-use review-only checkpoint delivery');
  await h.page.locator('#prompt-textarea').click();
  await waitFor(h,async()=>!(await status(h)).includes('handoff available'),'manual intervention clears offer');
  const cleared=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-preview');

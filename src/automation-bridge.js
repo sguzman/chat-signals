@@ -5,6 +5,8 @@
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
    let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null,transportAttempt=null;
+   const landingURL=root.ChatSignalsColor?.identity(win.location.href)?null:win.location.href;
+   let review=null,reviewTimer=null,claimGeneration=0;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -29,12 +31,12 @@
        (handoffWitness.trigger==='CONTEXT_LIMIT'?!latest.freshTerminal:latest.phase!=='limit'||(observed&&observed.noticeToken!==handoffWitness.noticeToken))))
        clearHandoff('source-changed');
      if(!latest||!previous||previous.route!==latest.route||previous.document!==latest.document||
-        previous.revision!==latest.revision)runtime?.wake();
+        previous.revision!==latest.revision){runtime?.wake();if(review&&(!latest||latest.phase!=='idle'||latest.epoch!==0))clearReview();else if(landingURL)show();}
    }
    function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
    function show(){
      const offered=handoff?.snapshot()?.phase==='offered';
-     hud?.update({...metadataView,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
+     hud?.update({...metadataView,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&!!latest&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
    }
    function clearHandoff(reason='cancelled'){
      if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
@@ -125,7 +127,32 @@
      show();
      return attempted?'attempted':'uncertain';
    }
+   function clearReview(){
+     claimGeneration++;if(reviewTimer!==null){win.clearTimeout(reviewTimer);reviewTimer=null;}
+     const had=!!review;review=null;if(had&&!disposed)show();
+   }
+   function targetProof(){
+     if(disposed||legacy()||!connected()||metadataView.phase!=='idle'||!landingURL)return null;
+     const live=read(),colors=root.ChatSignalsColor,api=root.ChatSignalsRolloverEvidence,nav=root.ChatSignalsRolloverNavigation;
+     const scope=api?.scopeFromURL(win.location.href,colors);
+     if(!scope||nav?.candidate(scope,landingURL,colors)!==landingURL||!live||live.stopVisible||live.notice||live.evidence.historical!==false||live.evidence.phase!=='idle'||live.evidence.epoch!==0)return null;
+     if(nav.find(doc,scope,colors,el=>win.getComputedStyle(el))!==landingURL)return null;
+     const c=composer({stopVisible:false,manualInterference:false});
+     if(!c.unique||!c.empty||!c.attachmentFree||c.legacyHUD)return null;
+     return {scope,route:live.evidence.route,document:live.evidence.document,revision:live.evidence.revision,editor:c.editor};
+   }
+   async function claimReview(){
+     if(review||typeof owner.claimHandoff!=='function')return false;
+     const before=targetProof();if(!before)return false;
+     const generation=++claimGeneration;
+     let response;try{response=await owner.claimHandoff({fresh:true,uiScopeConfirmed:true,composerSafe:true});}catch{return false;}
+     const after=targetProof(),r=response?.review;
+     if(generation!==claimGeneration||!after||before.route!==after.route||before.document!==after.document||before.revision!==after.revision||before.editor!==after.editor||response?.ok!==true||r?.kind!=='review-only'||typeof r.text!=='string'||!r.text||r.text.length>4608||!Number.isSafeInteger(r.expiresAt)||r.expiresAt<=Date.now()||r.expiresAt>Date.now()+120000||r.destination?.chat!==after.scope.chat||r.destination.kind!==after.scope.kind||r.destination.scope!==after.scope.scope||r.targetDocument!==after.document.split(':')[0]||!Number.isSafeInteger(r.budget?.max)||r.budget.max<1||r.budget.max>100||!Number.isSafeInteger(r.budget.used)||r.budget.used<0||r.budget.used>=r.budget.max)return false;
+     review={text:r.text,budget:{max:r.budget.max,used:r.budget.used,rollovers:r.budget.rollovers},expiresAt:r.expiresAt};
+     reviewTimer=win.setTimeout(clearReview,Math.max(0,r.expiresAt-Date.now()));show();return true;
+   }
    function routeChanged(){
+     clearReview();
      clearHandoff('route-changed');noticeProjection?.clear();noticeOptIn=false;
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
      metadataView={phase:'idle'};show();refreshMetadata();
@@ -176,6 +203,7 @@
      const path=e.composedPath();
      if(path.some(n=>n?.id==='chat-signals-automation-hud'))return;
      if(handoff)clearHandoff('manual-interference');
+     clearReview();
      const key=e.type==='keydown';
      if(key&&['Shift','Control','Meta','Alt','Tab','Escape'].includes(e.key))return;
      const form=e.target?.closest?.('form');
@@ -194,7 +222,7 @@
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onStart:prefs=>{clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
+       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
@@ -202,7 +230,7 @@
    }
    function dispose(){
      if(disposed)return;
-     disposed=true;clearHandoff('disposed');noticeProjection?.clear();noticeOptIn=false;runtime?.dispose();hud?.dispose();
+     disposed=true;clearReview();clearHandoff('disposed');noticeProjection?.clear();noticeOptIn=false;runtime?.dispose();hud?.dispose();
      for(const name of events)win.removeEventListener(name,gesture,true);
      projection.reset();latest=null;witness=null;
    }

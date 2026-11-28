@@ -716,6 +716,7 @@
       automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
         openHandoff:request=>handoffMessage('chat-signals-handoff-open/v1',request),
         cancelHandoff:()=>handoffMessage('chat-signals-handoff-cancel/v1'),
+        claimHandoff:request=>handoffMessage('chat-signals-handoff-claim/v1',request),
         metadata(view){
           if(!disposed&&current&&automationRegisteredScope===routeNonce&&color.identity(location.href)?.key===current.key)
             automationPublisher?.publish(view,routeNonce);

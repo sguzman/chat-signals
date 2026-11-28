@@ -55,6 +55,8 @@
        // Revalidate the original offer in its isolated owner, not a saved
        // dashboard report. Proof may disappear on navigation or cancellation.
        if(await sourceProof(binding.sourceTab,{key:sourceSlot.key,documentToken:binding.sourceDocument,epoch:binding.epoch,expiresAt:binding.expiresAt,budget:binding.budget})!==true)return fail();
+       const final=await current(tabId,request.key,request.documentToken);
+       if(!final||final.scope.chat!==dest.scope.chat||final.scope.kind!==dest.scope.kind||final.scope.scope!==dest.scope.scope)return fail();
        const result=broker.claim({sourceTab:binding.sourceTab,targetTab:tabId,sourceDocument:binding.sourceDocument,
          targetDocument:request.documentToken,liveSource:src.scope,destination:dest.scope,explicitClaim:true,
          destinationRegistered:true,destinationFresh:true,uiScopeConfirmed:true,sourcePreserved:true,composerSafe:true});
