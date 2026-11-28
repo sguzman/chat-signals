@@ -32,7 +32,7 @@
     function observe(e,now){
       if(!run)return snapshot();
       if(!e||e.route!==run.route||e.document!==run.document)return stop('identity-changed');
-      if(!Number.isSafeInteger(now)||now>=run.deadline)return stop('expired');
+      if(!Number.isSafeInteger(now)||now>=run.deadline)return stop(stage==='sent'?'send-uncertain':'expired');
       if(badPhases.has(e.phase))return stop('observer-'+e.phase);
       if(e.reason==='manual-cancel')return stop('stopped');
       if(!Number.isSafeInteger(e.revision)||e.revision<run.revision)return stop('stale-evidence');

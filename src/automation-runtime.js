@@ -99,7 +99,8 @@
           // Count and in-flight latch are committed before the click.
           // Never attempt another click if the effect throws or is ambiguous.
           editor=null;
-          if(click(c.send)!==true){stop('send-uncertain');return;}
+          try{if(click(c.send)!==true){stop('send-uncertain');return;}}
+          catch{stop('send-uncertain');return;}
         }
         render();
         if(release&&active.has(view().phase))queue(view().phase==='inserting'?250:Math.min(1000,Math.max(100,(view().dueAt??now+1000)-now)));
@@ -142,8 +143,8 @@
     }
     // Called from trusted capture listeners for composer interaction.
     // A manual initial prompt is allowed only while explicitly armed.
-    function manual(){
-      if(acquiring||release&&view().phase!=='armed')stop('manual-interference');
+    function manual({explicitCancel=false}={}){
+      if(acquiring||release&&(explicitCancel===true||view().phase!=='armed'))stop('manual-interference');
     }
     function wake(){
       // Coalesce observer notifications; no recursion into state publication.

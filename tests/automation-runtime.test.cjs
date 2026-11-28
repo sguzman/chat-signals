@@ -43,15 +43,16 @@ async function suite(runtime,controller,core,eq){
   a.live();a.finish();a.advance(1000);check(a.r.snapshot().phase,'delay','schedule');a.advance(3999);check(a.counts().inserts,0,'no early insert');
   a.advance(4000);check(a.counts().inserts,1,'one insert');check(a.counts().clicks,0,'no click before confirmation');
   a.advance(4250);check(a.counts().clicks,1,'single click');a.advance(10000);check(a.counts().clicks,1,'no blind retry');
-  a.advance(49250);check(a.r.snapshot().phase,'stopped','unconfirmed send expires');await Promise.resolve();check(a.counts().releases,1,'lease released');check(a.counts().jobs,0,'timer cleaned');
+  a.advance(49250);check(a.r.snapshot().phase,'stopped','unconfirmed send expires');check(a.r.snapshot().reason,'send-uncertain','unconfirmed send is uncertain delivery');await Promise.resolve();check(a.counts().releases,1,'lease released');check(a.counts().jobs,0,'timer cleaned');
   for(const fault of ['manual','legacy','notice','navigate','replace','changeMarker']){
     const b=fixture();b.r.start({});b.live();b.finish();b.advance(4000);
     if(fault==='manual')b.r.manual();else b[fault]();
     b.advance(4250);check(b.counts().clicks,0,fault+' blocks click');check(b.r.snapshot().phase,'stopped',fault+' stops');
   }
+  const cancelled=fixture();cancelled.r.start({});cancelled.r.manual({explicitCancel:true});check(cancelled.r.snapshot().phase,'stopped','explicit cancel disarms initial armed state');cancelled.advance(6000);check(cancelled.counts().clicks,0,'no send after explicit cancellation');
   const denied=fixture({denied:true});denied.r.start({});check(denied.r.snapshot().reason,'lease-unavailable','lock denied');
   const late=fixture({defer:true});late.r.start({});check(late.view().phase,'acquiring','pending lock');late.r.stop();late.lateLock();check(late.r.snapshot().phase,'stopped','late acquisition cannot rearm');check(late.counts().jobs,0,'no timer after cancellation');
-  const fail=fixture({clickFails:true});fail.r.start({});fail.live();fail.finish();fail.advance(4250);check(fail.counts().clicks,1,'click attempted');check(fail.r.snapshot().phase,'stopped','uncertain effect stops');fail.advance(10000);check(fail.counts().clicks,1,'no retry');
+  const fail=fixture({clickFails:true});fail.r.start({});fail.live();fail.finish();fail.advance(4250);check(fail.counts().clicks,1,'click attempted');check(fail.r.snapshot().phase,'stopped','uncertain effect stops');check(fail.r.snapshot().reason,'send-uncertain','throwing click classified as uncertain delivery');fail.advance(10000);check(fail.counts().clicks,1,'no retry');
   const milestone=fixture({milestone:true});milestone.r.start({});milestone.live();milestone.finish();milestone.advance(1000);
   check(milestone.emitted.join(','),'milestone,iteration','milestone before continuation alert');
   milestone.advance(3000);check(milestone.emitted.join(','),'milestone,iteration','no countdown alert replay');

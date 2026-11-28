@@ -214,11 +214,13 @@
      if(path.some(n=>n?.id==='chat-signals-automation-hud'))return;
      if(handoff)clearHandoff('manual-interference');
      clearReview();
+     if(e.target?.closest?.('button[data-testid="stop-button"],button[data-testid="retry-button"],button[data-testid="regenerate-response-button"]')){
+       runtime.manual({explicitCancel:true});return;
+     }
      const key=e.type==='keydown';
      if(key&&['Shift','Control','Meta','Alt','Tab','Escape'].includes(e.key))return;
      const form=e.target?.closest?.('form');
-     if(key||form?.querySelector?.('#prompt-textarea,[data-testid="prompt-textarea"],[data-composer-markdown]')||
-       e.target?.closest?.('button[data-testid="retry-button"],button[data-testid="regenerate-response-button"]'))runtime.manual();
+     if(key||form?.querySelector?.('#prompt-textarea,[data-testid="prompt-textarea"],[data-composer-markdown]'))runtime.manual();
    }
    const events=['keydown','pointerdown','beforeinput','input','paste','drop','change','submit'];
    async function mount(){
