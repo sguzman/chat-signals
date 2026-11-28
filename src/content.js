@@ -587,12 +587,15 @@
       queueRestoredEpoch=null;
       stateReady=bootstrap||!next;
       tracker.reset(next?.key||null);
+      if(!next){++routeNonce;paintIdentity();}
+      else allocate();
+      // Allocation advances the document/route nonce. Publish the first
+      // submission only after that identity is final, or the new lock
+      // acquisition would be tied to the previous route generation.
       if(bootstrap&&next){
         const baseline={key:next.key,assistantToken:null,actionToken:null,noticeToken:null};
         tracker.intent(baseline);publish(baseline);
       }
-      if(!next){++routeNonce;paintIdentity();}
-      else allocate();
     }
     bindMain(document.querySelector('main'));
     if(!current){publish();return;}

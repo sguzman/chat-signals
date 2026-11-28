@@ -235,8 +235,9 @@
    function routeChanged(url){
      attachmentRevision++;
      clearReview();
-     clearHandoff('route-changed');noticeProjection?.clear();noticeOptIn=false;
+     clearHandoff('route-changed');noticeProjection?.clear();
      if(promoteNewChat(url))return true;
+     noticeOptIn=false;
      if(cancelNewChat('identity-changed'))return false;
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
      metadataView={phase:'idle'};show();refreshMetadata();return false;
