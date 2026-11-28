@@ -63,3 +63,8 @@ Use neutral checkpoints such as `Synthetic QA project: next step is verify the d
 Acceptance is not complete until the human QA results are recorded and outstanding rollover/export scope is resolved. Do not publish a signed release based on synthetic tests alone.
 
 **Required retest N1:** Open a completely new, unassigned chat, click Start before sending anything, verify Armed, manually send A2 prompt, verify exactly one automatic continue after assignment and final stop. No automatic first prompt. Repeat with Stop before first Send and reload before assignment; no automation afterward. New chat startup is a release blocker until verified.
+
+## Live QA observations (2026-11-28)
+
+- Candidate 13ea3cb: temporary Firefox install succeeded with the single ZIP; Start on a new unassigned chat reached Armed. First manual message and response containing a continuation marker observed. End-to-end assignment, automatic continuation and terminal stop remain unconfirmed; do not mark N1 fully passed.
+- Reported intermittent automation failure on responses containing downloadable generated artifacts. Exact renderer layout and stop reason unconfirmed. Static classifier treats opaque blocks as other, and a trailing block after a marker yields nonfinal-status; this is one possible cause, not an established diagnosis. Add targeted synthetic artifact cases once the failure shape is known. Preserve explicit final-marker and fresh-reply checks; do not ignore arbitrary widgets or auto-download files. Test artifact-before-marker, trailing verified artifact UI, malformed/duplicate marker and actual user-intervention cases. Do not expand scope into automated download handling.
