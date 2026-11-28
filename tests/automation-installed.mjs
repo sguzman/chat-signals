@@ -66,7 +66,7 @@ try{
  }
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
-   args:['--disable-extensions-except='+staged,'--load-extension='+staged],viewport:{width:1280,height:850}});
+   args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
  await context.route('**/*',r=>[route,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
@@ -99,7 +99,7 @@ try{
    let button;
    await waitFor(tab,async()=>{
      button=(await hud(tab)).find(n=>n.nodeName==='BUTTON'&&label(n)===name);
-     return button&&attr(button,'disabled')===null;
+     return button&&attr(button,'disabled')===null&&attr(button,'hidden')===null;
    },name+' enabled');
    const {model}=await tab.cdp.send('DOM.getBoxModel',{nodeId:button.nodeId});
    const q=model.content;
@@ -212,9 +212,13 @@ try{
  await h.page.evaluate(()=>document.querySelector('nav a').href='/g/g-p-synthetic/project');
  const opened=context.waitForEvent('page');
  await press(h,'Open project / new chat');
- const next=await opened;await next.waitForURL(landing,{waitUntil:'domcontentloaded'});
- // A browser-created tab may emit its page event before the intercepted
- // landing document has initialized. Assert the fixture actually loaded.
+ const next=await opened;
+ // Extension-created navigation can precede Playwright's route attachment.
+ // DNS for the real host is blocked in this disposable fixture. Once the
+ // exact browser-created tab is attached, explicitly load the intercepted
+ // landing document in that same tab (not a replacement tab).
+ await next.waitForURL(landing,{waitUntil:'domcontentloaded'});
+ await next.goto(landing,{waitUntil:'domcontentloaded'});
  await next.waitForFunction(()=>Array.isArray(window.syntheticSends),{},{timeout:10000});
  await next.waitForSelector('#chat-signals-automation-hud');
  assert.equal(h.page.url(),handoffRoute,'source route preserved');
