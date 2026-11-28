@@ -4,7 +4,7 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null;
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -17,6 +17,7 @@
          {route:latest.route,document:latest.document,epoch:latest.epoch,revision:latest.revision,
           assistant:observed.assistantToken,action:observed.actionToken}:null;
      }
+     if(handoff&&(!latest||!handoffWitness||latest.route!==handoffWitness.route||latest.document!==handoffWitness.document||latest.epoch!==handoffWitness.epoch||!latest.freshTerminal))clearHandoff('source-changed');
      if(!latest||!previous||previous.route!==latest.route||previous.document!==latest.document||
         previous.revision!==latest.revision)runtime?.wake();
    }
@@ -27,7 +28,7 @@
    }
    function clearHandoff(reason='cancelled'){
      if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
-     handoff?.stop(reason);handoff=null;
+     handoff?.stop(reason);handoff=null;handoffWitness=null;
      if(!disposed)show();
    }
    function offerHandoff(e,v){
@@ -47,13 +48,13 @@
        proof:{current:true,historical:false,manualInterference:false,otherBlockingNotice:false,epoch:e.epoch,
        freshTerminal:true,exactFinalMarker:true,stopVisible:false}});
      if(!offered)return;
-     handoff=tx;
+     handoff=tx;handoffWitness={route:e.route,document:e.document,epoch:e.epoch};
      handoffTimer=win.setTimeout(()=>{clearHandoff('expired');},policy.TTL);
    }
    function routeChanged(){
      clearHandoff('route-changed');
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
-     metadataView={phase:'idle'};refreshMetadata();
+     metadataView={phase:'idle'};show();refreshMetadata();
    }
    function read(){
      const live=owner.live();
