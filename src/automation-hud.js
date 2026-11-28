@@ -40,7 +40,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -49,7 +49,7 @@
     const host=doc.createElement('div');host.id=ID;
     const shadow=host.attachShadow({mode:'closed'});
     const style=doc.createElement('style');
-    style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);box-shadow:0 2px 12px #0003}header{display:flex;gap:6px;align-items:center}strong{flex:1}button,input{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}';
+    style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);box-shadow:0 2px 12px #0003}header{display:flex;gap:6px;align-items:center}strong{flex:1}button,input,textarea{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:64px;margin:5px 0;padding:6px}#handoff-panel{margin-top:8px}';
     shadow.append(style);
     const add=(parent,tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;};
     const section=add(shadow,'section'),header=add(section,'header');
@@ -60,6 +60,16 @@
     const status=add(section,'div');status.id='status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
     const handoff=add(section,'small');handoff.hidden=true;
+    const handoffPanel=add(section,'div');handoffPanel.id='handoff-panel';handoffPanel.hidden=true;
+    add(handoffPanel,'small','Paste a concise project checkpoint (up to 4096 characters). Only use context you intend to send.');
+    const checkpoint=add(handoffPanel,'textarea');checkpoint.id='checkpoint-input';checkpoint.maxLength=4096;checkpoint.rows=3;
+    checkpoint.setAttribute('aria-label','Project checkpoint');
+    const prepare=add(handoffPanel,'button','Prepare resume prompt');prepare.type='button';
+    const preview=add(handoffPanel,'textarea');preview.id='checkpoint-preview';preview.readOnly=true;preview.rows=4;preview.hidden=true;
+    preview.setAttribute('aria-label','Resume prompt preview');
+    const copy=add(handoffPanel,'button','Copy resume prompt');copy.type='button';copy.hidden=true;
+    const handoffFeedback=add(handoffPanel,'small');handoffFeedback.setAttribute('role','status');
+    function clearCheckpoint(){checkpoint.value='';preview.value='';preview.hidden=true;copy.hidden=true;handoffFeedback.textContent='';}
     const panel=add(section,'div');panel.id='settings';panel.hidden=true;
     toggle.setAttribute('aria-expanded','false');
     const inputs=new Map();
@@ -69,6 +79,8 @@
       if(status.textContent!==view.detail)status.textContent=view.detail;
       handoff.hidden=!(current.phase==='stopped'&&current.handoff===true&&!doc.getElementById(LEGACY));
       handoff.textContent=handoff.hidden?'':'Use a bounded project checkpoint in a new chat in the same project. Keep this chat. Remaining automatic sends: '+current.remaining+'. No automatic transfer yet.';
+      handoffPanel.hidden=handoff.hidden||typeof onPrepareCheckpoint!=='function';
+      if(handoffPanel.hidden)clearCheckpoint();
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
       stop.disabled=!view.canStop||typeof onStop!=='function';
       for(const input of inputs.values())input.disabled=!loaded||busy;
@@ -123,13 +135,39 @@
       if(!e.isTrusted||disposed||stop.disabled)return;
       try{onStop();}catch{notice.textContent='Stop failed — reload this tab before retrying.';}
     });
+    checkpoint.addEventListener('input',e=>{
+      if(!e.isTrusted)return;
+      preview.value='';preview.hidden=true;copy.hidden=true;handoffFeedback.textContent='';
+    });
+    prepare.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||handoffPanel.hidden)return;
+      const text=onPrepareCheckpoint(checkpoint.value);
+      if(typeof text!=='string'||!text||text.length>4608){preview.value='';preview.hidden=true;copy.hidden=true;handoffFeedback.textContent='Checkpoint unavailable or too long.';return;}
+      preview.value=text;preview.hidden=false;copy.hidden=false;
+      handoffFeedback.textContent='Review this prompt before copying. Open a new chat in the same project and paste it manually.';
+    });
+    copy.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||handoffPanel.hidden||preview.hidden)return;
+      // Revalidate the source and ensure the reviewed prompt is unchanged.
+      const text=onPrepareCheckpoint(checkpoint.value);
+      if(!text||text!==preview.value){clearCheckpoint();return;}
+      try{
+        if(!win.navigator.clipboard?.writeText)throw Error('clipboard-unavailable');
+        // Called synchronously within the trusted user gesture.
+        Promise.resolve(win.navigator.clipboard.writeText(text)).then(()=>{
+          if(!disposed&&!handoffPanel.hidden)handoffFeedback.textContent='Copied. Paste into the new chat manually; automation remains stopped.';
+        },()=>{
+          if(!disposed&&!handoffPanel.hidden){preview.focus();preview.select();handoffFeedback.textContent='Clipboard unavailable. Copy the selected prompt manually.';}
+        });
+      }catch{preview.focus();preview.select();handoffFeedback.textContent='Clipboard unavailable. Copy the selected prompt manually.';}
+    });
     // Closed shadow DOM retargets keyboard events; stop page-level type-to-chat
     // shortcuts at capture without suppressing native input default actions.
     const keyGuard=e=>{if(e.composedPath().includes(host))e.stopImmediatePropagation();};
     for(const type of ['keydown','keypress','keyup'])win.addEventListener(type,keyGuard,true);
     doc.body.append(host);syncInputs();render();
     const dispose=()=>{
-      if(disposed)return;disposed=true;
+      if(disposed)return;disposed=true;clearCheckpoint();
       for(const type of ['keydown','keypress','keyup'])win.removeEventListener(type,keyGuard,true);
       win.removeEventListener('pagehide',dispose);host.remove();
     };

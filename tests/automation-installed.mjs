@@ -187,9 +187,26 @@ try{
  await waitFor(h,async()=> (await status(h)).includes('handoff available'),'manual offer visible');
  assert.ok((await hud(h)).some(n=>n.nodeName==='SMALL'&&label(n).includes('Remaining automatic sends: 30')));
  assert.equal(context.pages().length,pageCount,'no automatic new tab');
+ // Use CDP to locate the closed-shadow textarea; all interactions are
+ // trusted browser input, no page-accessible production test hook.
+ const inputNode=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-input');
+ assert.ok(inputNode,'checkpoint input');
+ const {model:inputModel}=await h.cdp.send('DOM.getBoxModel',{nodeId:inputNode.nodeId});
+ const iq=inputModel.content;
+ await h.page.mouse.click((iq[0]+iq[4])/2,(iq[1]+iq[5])/2);
+ await h.page.keyboard.insertText('Synthetic repo checkpoint: finish test gate.');
+ await press(h,'Prepare resume prompt');
+ const preview=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-preview');
+ assert.ok(preview&&attr(preview,'hidden')===null,'preview available');
+ const {object}=await h.cdp.send('DOM.resolveNode',{nodeId:preview.nodeId});
+ const {result:previewValue}=await h.cdp.send('Runtime.callFunctionOn',{objectId:object.objectId,functionDeclaration:'function(){return this.value;}',returnByValue:true});
+ assert.ok(previewValue.value.endsWith('Synthetic repo checkpoint: finish test gate.'),'exact explicit checkpoint');
+ assert.equal(JSON.stringify(await worker.evaluate(async()=>chrome.storage.local.get(null))).includes('Synthetic repo checkpoint'),false,'checkpoint not persisted');
  assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),['synthetic handoff request'],'no rollover send');
  await h.page.locator('#prompt-textarea').click();
  await waitFor(h,async()=>!(await status(h)).includes('handoff available'),'manual intervention clears offer');
+ const cleared=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-preview');
+ assert.ok(cleared&&attr(cleared,'hidden')!==null,'preview cleared on cancellation');
  await h.page.reload();await h.page.waitForSelector('#chat-signals-automation-hud');
  await waitFor(h,async()=> (await status(h)).startsWith('Idle'),'reload cannot restore offer');
  assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),[]);

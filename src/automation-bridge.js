@@ -76,6 +76,23 @@
      handoff=tx;handoffWitness={route:e.route,document:e.document,epoch:e.epoch,trigger,noticeToken};
      handoffTimer=win.setTimeout(()=>{clearHandoff('expired');},policy.TTL);
    }
+   function prepareCheckpoint(value){
+     if(disposed||!handoff||!handoffWitness||legacy()||!connected()||handoff.expire().phase!=='offered'){
+       clearHandoff('expired');return null;
+     }
+     const live=read(),h=handoffWitness;
+     if(!live||live.stopVisible||live.evidence.route!==h.route||live.evidence.document!==h.document||live.evidence.epoch!==h.epoch){
+       clearHandoff('source-changed');return null;
+     }
+     if(h.trigger==='CONTEXT_LIMIT'){
+       if(live.notice||!live.evidence.freshTerminal||Core.parseReply(DOM.classifyBlocks(live.body,el=>win.getComputedStyle(el))).status!=='CONTEXT_LIMIT'){
+         clearHandoff('source-changed');return null;
+       }
+     }else if(live.noticeKind!=='limit'||live.noticeToken!==h.noticeToken||live.lengthNotice?.noticeToken!==h.noticeToken){
+       clearHandoff('source-changed');return null;
+     }
+     return root.ChatSignalsRolloverCheckpoint?.prompt(value)||null;
+   }
    function routeChanged(){
      clearHandoff('route-changed');noticeProjection?.clear();noticeOptIn=false;
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
@@ -145,7 +162,7 @@
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onStart:prefs=>{clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
+       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onStart:prefs=>{clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
