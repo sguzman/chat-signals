@@ -104,9 +104,17 @@
      // observed epoch-zero baseline only after acquiring the assigned lock.
      runtime.start(prefs,{firstSubmission:true});
    }
+   function provisionalRoute(url){
+     // A trusted manual first Send may leave the original landing before
+     // the site supplies a conversation ID. There is no send authority on
+     // these intermediate pages. Only the original scope's assigned route
+     // can promote the pending run, and only within its existing deadline.
+     return newChat?.stage==='submitted'&&startupURL(url)!==null&&!root.ChatSignalsColor?.identity(url);
+   }
    function publish(input,observed){
      if(disposed)return;
-     if(newChat&&newChat.stage!=='assigned'&&startupURL(win.location.href)!==newChat.href&&!root.ChatSignalsColor?.identity(win.location.href))cancelNewChat('new-chat-route-changed');
+     if(newChat&&newChat.stage!=='assigned'&&startupURL(win.location.href)!==newChat.href&&!root.ChatSignalsColor?.identity(win.location.href)&&!provisionalRoute(win.location.href))
+       cancelNewChat('new-chat-route-changed');
      const previous=latest;
      latest=projection.read(input);
      if(!latest||!latest.freshTerminal)witness=null;
@@ -267,9 +275,10 @@
      // Reconciliation of a previously assigned page onto the landing
      // itself is not a reason to discard a freshly armed landing.
      if(newChat&&newChat.stage==='armed'&&startupURL(url)===newChat.href)return false;
+     if(provisionalRoute(url))return false;
      noticeOptIn=false;
      if(newChat){
-       cancelNewChat(newChat.stage==='armed'?'new-chat-submit-unseen':'new-chat-route-changed');return false;
+       cancelNewChat(newChat.stage==='armed'?'new-chat-submit-unseen':root.ChatSignalsColor?.identity(url)?'new-chat-scope-mismatch':'new-chat-route-changed');return false;
      }
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
      metadataView={phase:'idle'};show();refreshMetadata();return false;
@@ -337,6 +346,9 @@
      if(key||form?.querySelector?.('#prompt-textarea,[data-testid="prompt-textarea"],[data-composer-markdown]'))runtime.manual();
    }
    const events=['keydown','pointerdown','beforeinput','input','paste','drop','change','submit','click'];
+   function historyNavigation(e){
+     if(e.isTrusted&&newChat)cancelNewChat('manual-interference');
+   }
    function pause(){
      attachmentRevision++;cancelNewChat();
      if(disposed||!runtime)return false;
@@ -355,6 +367,7 @@
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
+       win.addEventListener('popstate',historyNavigation,true);
        hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onReviewText:reviewText,onMessageJump:direction=>{
          if(disposed||!connected()||!['idle','stopped'].includes(metadataView.phase)||!owner.live()?.main)return 'unavailable';
          return root.ChatSignalsQoLJump?.jump(doc,win,direction)||'unavailable';
@@ -374,13 +387,14 @@
        },onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();return root.ChatSignalsColor?.identity(win.location.href)?runtime.start(prefs):armNewChat(prefs);},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
-     }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
+     }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);win.removeEventListener('popstate',historyNavigation,true);}
      finally{mounting=false;}
    }
    function dispose(){
      if(disposed)return;
      cancelNewChat('disposed');disposed=true;clearReview();clearHandoff('disposed');noticeProjection?.clear();noticeOptIn=false;runtime?.dispose();hud?.dispose();
      for(const name of events)win.removeEventListener(name,gesture,true);
+     win.removeEventListener('popstate',historyNavigation,true);
      projection.reset();latest=null;witness=null;
    }
    return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata,sourceProof,pause,newChatSubmit});

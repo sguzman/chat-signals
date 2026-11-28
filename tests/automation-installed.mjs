@@ -17,6 +17,9 @@ const newRoute='https://chatgpt.com/';
 const newAssigned='https://chatgpt.com/c/synthetic-first-chat';
 const paramRoute='https://chatgpt.com/?model=synthetic';
 const paramAssigned='https://chatgpt.com/c/synthetic-first-chat?model=synthetic#view';
+const transientRoute='https://chatgpt.com/?model=transient';
+const transientAssigned='https://chatgpt.com/c/synthetic-transient-chat';
+const mismatchRoute='https://chatgpt.com/?model=mismatch';
 const shellRoute='https://chatgpt.com/g/g-p-shellqa/project';
 const shellAssigned='https://chatgpt.com/g/g-p-shellqa/c/synthetic-first-chat';
 const newProject='https://chatgpt.com/g/g-p-freshqa/project';
@@ -35,6 +38,8 @@ const html=`<!doctype html><html><head><title>Synthetic automation</title></head
 </main><script>
 window.syntheticSends=[];
 const shell=location.pathname==='/g/g-p-shellqa/project';
+const transitional=new URL(location.href).searchParams.get('model')==='transient';
+const mismatched=new URL(location.href).searchParams.get('model')==='mismatch';
 if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'||shell)document.querySelector('#turns').replaceChildren();
 let editor=document.querySelector('#prompt-textarea');
 const send=document.querySelector('[data-testid="send-button"]'),turns=document.querySelector('#turns');
@@ -44,7 +49,12 @@ window.syntheticRemount=()=>{const next=editor.cloneNode(true);editor.replaceWit
 send.addEventListener('click',()=>{
  const text=editor.textContent.trim();if(!text||send.disabled)return;
  window.syntheticSends.push(text);
- if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'){
+ if(transitional&&window.syntheticSends.length===1){
+   history.replaceState({},'', '/c'); // deliberately unassigned synthetic intermediate
+   setTimeout(()=>history.replaceState({},'', '/c/synthetic-transient-chat'),750);
+ }else if(mismatched&&window.syntheticSends.length===1){
+   history.replaceState({},'', '/g/g-p-otherqa/c/synthetic-mismatch');
+ }else if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'){
    const destination=location.pathname==='/'?'/c/synthetic-first-chat':'/g/g-p-freshqa/c/synthetic-first-chat';
    history.pushState({},'',destination+(location.search?'?model=synthetic#view':''));window.dispatchEvent(new PopStateEvent('popstate'));
  }
@@ -89,7 +99,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
- await context.route(/^https?:\/\//,r=>[route,newRoute,paramRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route(/^https?:\/\//,r=>[route,newRoute,paramRoute,transientRoute,mismatchRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -331,7 +341,7 @@ try{
  console.log('PASS: installed strict length notice offers guidance, ambiguous and mixed notices do not, no rollover send');
  // Fresh unassigned chat: arm before first manual Send, then assign a
  // conversation in the same document. No first prompt is automated.
- for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned],[shellRoute,shellAssigned],[paramRoute,paramAssigned]]){
+ for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned],[shellRoute,shellAssigned],[paramRoute,paramAssigned],[transientRoute,transientAssigned]]){
    const fresh=await visit(landingURL);
    await press(fresh,'Start');
    await waitFor(fresh,async()=> (await status(fresh)).includes('first message in this new chat'),'new chat armed');
@@ -345,7 +355,17 @@ try{
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic first prompt','continue']);
    await fresh.page.close();
  }
- console.log('PASS: root and project empty chat, manual first send, assigned conversation lock and single continuation');
+ console.log('PASS: root and project empty chat, intermediate unassigned route, manual first send, assigned conversation lock and single continuation');
+ const mismatch=await visit(mismatchRoute);
+ await press(mismatch,'Start');
+ await waitFor(mismatch,async()=> (await status(mismatch)).includes('first message in this new chat'),'mismatch fixture armed');
+ await mismatch.page.locator('#prompt-textarea').fill('synthetic first prompt');
+ await mismatch.page.locator('[data-testid="send-button"]').click();
+ await waitFor(mismatch,async()=> (await status(mismatch)).includes('Assigned conversation scope did not match'),'different project scope rejected');
+ await mismatch.page.waitForTimeout(6000);
+ assert.deepEqual(await mismatch.page.evaluate(()=>window.syntheticSends),['synthetic first prompt']);
+ await mismatch.page.close();
+ console.log('PASS: provisional new chat refuses assigned conversation in another scope');
  for(const mode of ['stop','reload']){
    const fresh=await visit(newRoute);
    await press(fresh,'Start');
