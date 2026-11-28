@@ -78,6 +78,14 @@
   }
   async function register(tabId,key,documentToken,automationScope){
     const slots=await get();
+    const prior=slots[String(tabId)];
+    const scope=Number.isSafeInteger(automationScope)&&automationScope>=1?automationScope:null;
+    if(scope!==null){
+      const route=await liveRoute(tabId),identity=route&&colors.identity('https://chatgpt.com'+route);
+      if(!identity||colors.hash(identity.key)!==key||
+         (prior?.documentToken===documentToken&&Number.isSafeInteger(prior.automationScope)&&prior.automationScope>scope))
+        return {hex:null,automationRegistered:false};
+    }
     const ledger=await getColorLedger();
     const previous=Object.values(slots).find(x=>x.key===key);
     const occupied=[...new Set(Object.values(slots).filter(x=>x.key!==key).map(x=>x.hex))];
@@ -96,7 +104,6 @@
         delete ledger[Object.keys(ledger)[0]];
       await putColorLedger(ledger);
     }
-    const prior=slots[String(tabId)];
     const stored=(await getStateLedger())[String(tabId)];
     const recent=stored?.key===key&&validState(stored.state)&&
       Number.isFinite(stored.at)&&stored.at<=Date.now()&&
@@ -106,10 +113,6 @@
     const delivered=sameDocument?prior.delivered||0:0;
     const deliveredEvents=sameDocument?prior.deliveredEvents||{}:{};
     const automationEvents=sameDocument?prior.automationEvents||{}:{};
-    const scope=Number.isSafeInteger(automationScope)&&automationScope>=1?automationScope:null;
-    // A late registration from an older SPA scope must not replace a
-    // newer registration in the same extension document.
-    if(sameDocument&&scope!==null&&prior.automationScope>scope)return {hex:null,automationRegistered:false};
     const automation=sameDocument&&scope!==null&&prior.automationScope===scope?prior.automation:undefined;
     slots[String(tabId)]={key,hex,documentToken,delivered,deliveredEvents,automationEvents,
       ...(scope!==null?{automationScope:scope}:{}),...(automation?{automation}:{})};
