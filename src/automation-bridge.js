@@ -4,14 +4,15 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,lastView={phase:'unavailable'},mounting=false;
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
      latest=projection.read(input);
      if(!latest||!latest.freshTerminal)witness=null;
      else if(observed&&latest.reason==='fresh-assistant-terminal-action'&&
-       (!witness||witness.revision!==latest.revision)){
+       previous&&!previous.freshTerminal&&previous.route===latest.route&&previous.document===latest.document&&
+       previous.epoch===latest.epoch){
        witness=observed.assistantToken&&observed.actionToken?
          {route:latest.route,document:latest.document,epoch:latest.epoch,revision:latest.revision,
           assistant:observed.assistantToken,action:observed.actionToken}:null;
@@ -35,6 +36,7 @@
    function composer(options){return DOM.composer(doc,options);}
    function insert(editor,text){
      if(text!=='continue'||!editor?.isConnected||!connected()||legacy())return false;
+     preparedEditor=null;
      const before=read();
      if(!before?.evidence.freshTerminal||before.stopVisible||before.notice)return false;
      effect=true;
@@ -46,15 +48,17 @@
           !after.evidence.freshTerminal||after.stopVisible||after.notice)return false;
        const c=composer({stopVisible:false,manualInterference:false,expectedEditor:editor});
        if(doc.activeElement!==editor||!c.sameEditor||!c.unique||!c.empty||!c.attachmentFree||c.legacyHUD)return false;
-       return doc.execCommand('insertText',false,text)===true;
+       if(doc.execCommand('insertText',false,text)!==true)return false;
+       preparedEditor=editor;return true;
      }finally{effect=false;}
    }
    function click(send){
      if(!send?.isConnected||!connected()||legacy())return false;
      const live=read();
      if(!live?.evidence.freshTerminal||live.stopVisible||live.notice)return false;
-     const c=composer({stopVisible:false,manualInterference:false});
-     if(c.send!==send||!c.unique||!c.exactText||!c.enabledSend||!c.attachmentFree||c.legacyHUD)return false;
+     const c=composer({stopVisible:false,manualInterference:false,expectedEditor:preparedEditor});
+     preparedEditor=null;
+     if(!c.sameEditor||c.send!==send||!c.unique||!c.exactText||!c.enabledSend||!c.attachmentFree||c.legacyHUD)return false;
      effect=true;try{send.click();return true;}finally{effect=false;}
    }
    function gesture(e){
@@ -75,7 +79,7 @@
        const store=Settings.createStore(storage);
        runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,click,
-         legacy:()=>legacy()||!connected(),update:v=>{lastView=v;hud?.update(v);},
+         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;hud?.update(v);},
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
