@@ -3,7 +3,7 @@
   'use strict';
   const active=new Set(['armed','active','settling','delay','waiting','inserting','sent']);
   const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
-  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,alert,onContextLimit,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
+  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,alert,onContextLimit,onLengthLimit,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
     let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null;
     const view=()=>controller.snapshot();
     function render(){
@@ -55,6 +55,9 @@
         if(!s){
           const live=release&&!legacy()?sample():null;
           const notice=live&&same(live,scope)&&live.notice?live.noticeKind:null;
+          if(notice==='limit'&&prefs?.rolloverOffer===true&&view().phase==='active'&&live.evidence.phase==='limit'){
+            try{onLengthLimit?.(live.evidence,view());}catch{/* always stop */}
+          }
           stop(notice==='limit'?'observer-limit':notice==='interrupted'?'observer-interrupted':notice?'observer-failed':'unsafe-or-changed-page');return;
         }
         const now=clock();

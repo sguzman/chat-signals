@@ -616,7 +616,7 @@
     // before background Web Audio may be permitted.
     if(globalThis.ChatSignalsChime?.unlock)
       void globalThis.ChatSignalsChime.unlock();
-    tracker.intent(sample());publish();
+    const observed=sample();tracker.intent(observed);publish(observed);
     if(intentExpiryJob)clearTimeout(intentExpiryJob);
     intentExpiryJob=setTimeout(()=>{
       intentExpiryJob=0;tracker.expireIntent();publish();
@@ -719,7 +719,8 @@
           const leaseKey='chatgpt-auto-continue:'+location.origin+location.pathname.replace(/\/$/,'');
           return {route:current.key,document:documentToken+':'+routeNonce,leaseKey,main,assistant,
             assistantToken:observed.assistantToken,actionToken:observed.actionToken,
-            stop:observed.stop,notice:Boolean(observed.noticeKind),noticeKind:observed.noticeKind};
+            stop:observed.stop,notice:Boolean(observed.noticeKind),noticeKind:observed.noticeKind,noticeToken:observed.noticeToken,
+            lengthNotice:observed.noticeKind==='limit'?globalThis.ChatSignalsRolloverEvidence?.sampleLengthNotice(document,token,el=>getComputedStyle(el)):null};
         }
       }});
       void automationBridge.mount();

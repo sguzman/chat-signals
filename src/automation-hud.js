@@ -32,7 +32,10 @@
     const reason=snapshot?.reason;
     if(!blocked&&phase==='stopped'&&Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
       detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
-    if(!blocked&&phase==='stopped'&&reason==='CONTEXT_LIMIT'&&snapshot.handoff===true)detail+=' — handoff available';
+    if(!blocked&&phase==='stopped'&&snapshot.handoff===true){
+      if(reason==='observer-limit')detail+=': Conversation length limit';
+      if(['CONTEXT_LIMIT','observer-limit'].includes(reason))detail+=' — handoff available';
+    }
     return Object.freeze({detail,canStart:!blocked&&!active&&phase!=='unavailable',canStop:active,active});
   }
   // Mount is explicit. No content script invokes this until the engine exists.

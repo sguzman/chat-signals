@@ -7,6 +7,15 @@ function suite(api,core,colors,eq){
  let n=0;const check=(a,b,l)=>{eq(a,b,l);n++};
  for(const t of ['You have reached the maximum length for this conversation.','This conversation is too long.'])check(api.lengthLabel(t),true,t);
  for(const t of ['You have reached its limit','You reached your message limit.','Maximum conversation length for your plan.','Rate limit reached','This conversation is too long. Upgrade to continue.','Network error','You have reached the maximum length for this conversation. Usage limit reached.'])check(api.lengthLabel(t),false,t);
+ const node={isConnected:true,getClientRects:()=>[{}],closest:()=>null,matches:()=>true,childElementCount:0,textContent:'This conversation is too long.'};
+ const scan=nodes=>api.sampleLengthNotice({querySelectorAll:()=>nodes},()=>9,()=>({visibility:'visible',display:'block'}));
+ check(scan([node]).noticeToken,9,'unique strict status');
+ check(scan([node,node]),null,'ambiguous status');
+ check(scan([{...node,textContent:'You have reached its limit'}]),null,'generic status');
+ check(scan([{...node,closest:()=>({})}]),null,'message body status excluded');
+ check(scan([{...node,getClientRects:()=>[]}]),null,'invisible status');
+ check(scan([{...node,matches:()=>false}]),null,'untrusted status');
+ check(scan(Array(25).fill(node)),null,'bounded status scan');
  const url='https://chatgpt.com/g/g-p-synthetic/c/synthetic-a';
  const source=api.scopeFromURL(url,colors);check(source.kind,'project','project scope');
  check(source.scope,colors.hash('project:g-p-synthetic'),'hashed project');
@@ -55,4 +64,4 @@ function suite(api,core,colors,eq){
  check(resumed.observe({...finished,revision:5},live,marker),null,'reopened generation invalidates prior witness');
  return n;
 }
-test('strict rollover evidence and scope',()=>assert.equal(suite(api,core,colors,assert.equal),45));
+test('strict rollover evidence and scope',()=>assert.equal(suite(api,core,colors,assert.equal),52));

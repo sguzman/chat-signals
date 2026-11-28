@@ -13,6 +13,24 @@
  function lengthLabel(text){
    return typeof text==='string'&&text.length<=180&&lengthLabels.has(text.trim().toLowerCase().replace(/\s+/g,' '));
  }
+ // Bounded, explicit status surfaces outside reply/draft bodies.
+ function sampleLengthNotice(doc,token,styleOf){
+   const nodes=doc.querySelectorAll('[role="alert"],[role="status"],[data-testid="conversation-error"],[data-testid="toast"]');
+   if(nodes.length>24)return null;
+   const visible=[];
+   for(const node of nodes){
+     if(!node.isConnected||!node.getClientRects().length||
+       node.closest('[data-message-author-role],.markdown,.prose,[contenteditable="true"],[hidden],[aria-hidden="true"],#chat-signals-automation-hud'))continue;
+     const style=styleOf(node);
+     if(style.visibility!=='visible'||style.display==='none')continue;
+     visible.push(node);
+   }
+   if(visible.length!==1)return null;
+   const node=visible[0];
+   if(!node.matches('[role="alert"],[data-testid="conversation-error"],[data-testid="toast"]')||
+      node.childElementCount>1||node.textContent.length>180||!lengthLabel(node.textContent))return null;
+   return Object.freeze({noticeToken:token(node),noticeLabel:node.textContent.trim(),noticeTrusted:true,noticeUnique:true});
+ }
  function scopeFromURL(url,colors){
    if(typeof url!=='string'||url.length>1024)return null;
    let u;try{u=new URL(url);}catch{return null;}
@@ -76,6 +94,6 @@
    }
    return Object.freeze({begin,observe,clear});
  }
- root.ChatSignalsRolloverEvidence=Object.freeze({lengthLabel,scopeFromURL,verifyDestination,create});
+ root.ChatSignalsRolloverEvidence=Object.freeze({lengthLabel,sampleLengthNotice,scopeFromURL,verifyDestination,create});
  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsRolloverEvidence;
 })(globalThis);

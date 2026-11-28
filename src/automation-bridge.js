@@ -4,7 +4,7 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null;
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -17,7 +17,17 @@
          {route:latest.route,document:latest.document,epoch:latest.epoch,revision:latest.revision,
           assistant:observed.assistantToken,action:observed.actionToken}:null;
      }
-     if(handoff&&(!latest||!handoffWitness||latest.route!==handoffWitness.route||latest.document!==handoffWitness.document||latest.epoch!==handoffWitness.epoch||!latest.freshTerminal))clearHandoff('source-changed');
+     if(noticeOptIn&&noticeProjection&&latest){
+       if(latest.phase==='submitted'&&observed&&['armed','sent'].includes(metadataView.phase)&&
+         (!previous||previous.epoch!==latest.epoch)){
+         noticeProjection.begin(latest,{armed:true,noticeToken:observed.noticeToken});
+       }
+       if(['submitted','generating','verifying'].includes(latest.phase)&&observed)
+         noticeProjection.observe(latest,{current:true,manualInterference:false});
+     }
+     if(handoff&&(!latest||!handoffWitness||latest.route!==handoffWitness.route||latest.document!==handoffWitness.document||latest.epoch!==handoffWitness.epoch||
+       (handoffWitness.trigger==='CONTEXT_LIMIT'?!latest.freshTerminal:latest.phase!=='limit'||(observed&&observed.noticeToken!==handoffWitness.noticeToken))))
+       clearHandoff('source-changed');
      if(!latest||!previous||previous.route!==latest.route||previous.document!==latest.document||
         previous.revision!==latest.revision)runtime?.wake();
    }
@@ -41,18 +51,33 @@
        live.evidence.assistant!==e.assistant||live.evidence.user!==e.user)return;
      const parsed=Core.parseReply(DOM.classifyBlocks(live.body,el=>win.getComputedStyle(el)));
      if(parsed.kind!=='marker'||parsed.status!=='CONTEXT_LIMIT')return;
+     createOffer('CONTEXT_LIMIT',e,v,{current:true,historical:false,manualInterference:false,otherBlockingNotice:false,epoch:e.epoch,
+       freshTerminal:true,exactFinalMarker:true,stopVisible:false});
+   }
+   function offerLength(e,v){
+     if(!noticeOptIn||!noticeProjection||!connected()||legacy())return;
+     const live=read();
+     if(!live||!live.notice||live.noticeKind!=='limit'||live.stopVisible||!live.lengthNotice||
+       live.evidence.route!==e.route||live.evidence.document!==e.document||live.evidence.epoch!==e.epoch||
+       live.noticeToken!==live.lengthNotice.noticeToken)return;
+     const result=noticeProjection.observe(live.evidence,{...live.lengthNotice,current:true,
+       manualInterference:false,otherBlockingNotice:false,stopVisible:false});
+     if(result?.trigger==='conversation-length')createOffer(result.trigger,e,v,result.proof,live.noticeToken);
+   }
+   function createOffer(trigger,e,v,proof,noticeToken=null){
+     clearHandoff();
+     const policy=root.ChatSignalsRolloverPolicy,transaction=root.ChatSignalsRolloverTransaction,scope=root.ChatSignalsRolloverEvidence;
+     if(!policy||!transaction||!scope)return;
      const source=scope.scopeFromURL(win.location.href,root.ChatSignalsColor);
      if(!source)return;
      const tx=transaction.create({policy,ticketFactory:()=>win.crypto.randomUUID().replace(/-/g,'')});
-     const offered=tx.begin({optIn:true,trigger:'CONTEXT_LIMIT',source,budget:{max:v.max,used:v.count,rollovers:0},
-       proof:{current:true,historical:false,manualInterference:false,otherBlockingNotice:false,epoch:e.epoch,
-       freshTerminal:true,exactFinalMarker:true,stopVisible:false}});
+     const offered=tx.begin({optIn:true,trigger,source,budget:{max:v.max,used:v.count,rollovers:0},proof});
      if(!offered)return;
-     handoff=tx;handoffWitness={route:e.route,document:e.document,epoch:e.epoch};
+     handoff=tx;handoffWitness={route:e.route,document:e.document,epoch:e.epoch,trigger,noticeToken};
      handoffTimer=win.setTimeout(()=>{clearHandoff('expired');},policy.TTL);
    }
    function routeChanged(){
-     clearHandoff('route-changed');
+     clearHandoff('route-changed');noticeProjection?.clear();noticeOptIn=false;
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
      metadataView={phase:'idle'};show();refreshMetadata();
    }
@@ -64,7 +89,7 @@
        witness.epoch===latest.epoch&&witness.assistant===live.assistantToken&&witness.action===live.actionToken&&
        !live.stop&& !live.notice && pair.body);
      return {leaseKey:live.leaseKey,stopVisible:live.stop,notice:live.notice,
-       noticeKind:live.noticeKind||null,body:pair.body,evidence:{...latest,user:pair.user,assistant:pair.assistant,
+       noticeKind:live.noticeKind||null,noticeToken:live.noticeToken??null,lengthNotice:live.lengthNotice||null,body:pair.body,evidence:{...latest,user:pair.user,assistant:pair.assistant,
          afterUser:pair.afterUser,freshTerminal:latest.freshTerminal&&valid}};
    }
    const legacy=()=>Boolean(doc.getElementById('chatgpt-auto-continue-v1'));
@@ -116,11 +141,11 @@
        const store=Settings.createStore(storage);
        runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,click,
-         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,
+         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,onLengthLimit:offerLength,
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onStart:prefs=>{clearHandoff();void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();runtime.stop();}});
+       hud=await HUD.mount({document:doc,store,onStart:prefs=>{clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
@@ -128,7 +153,7 @@
    }
    function dispose(){
      if(disposed)return;
-     disposed=true;clearHandoff('disposed');runtime?.dispose();hud?.dispose();
+     disposed=true;clearHandoff('disposed');noticeProjection?.clear();noticeOptIn=false;runtime?.dispose();hud?.dispose();
      for(const name of events)win.removeEventListener(name,gesture,true);
      projection.reset();latest=null;witness=null;
    }
