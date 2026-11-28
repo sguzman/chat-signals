@@ -13,6 +13,7 @@ const staged=path.join(temp,'extension');
 const profile=path.join(temp,'profile');
 const names=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts'];
 const route='https://chatgpt.com/c/synthetic-automation-installed';
+const handoffRoute='https://chatgpt.com/g/g-p-synthetic/c/synthetic-handoff';
 const html=`<!doctype html><html><head><title>Synthetic automation</title></head><body>
 <main><section id="turns">
 <article data-testid="conversation-turn-old-user"><div data-message-author-role="user" data-message-id="old-user">Synthetic old user</div></article>
@@ -34,7 +35,7 @@ send.addEventListener('click',()=>{
  a.innerHTML='<div data-message-author-role="assistant" data-message-id="synthetic-a'+n+'"><div class="markdown"></div></div>';turns.append(a);
  const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop';document.querySelector('form').append(stop);
  setTimeout(()=>{
-   a.querySelector('.markdown').innerHTML='<p>'+ (n===1?'[[CONTINUE]]':'[[ALL_DONE]]') +'</p>';
+   a.querySelector('.markdown').innerHTML='<p>'+ (location.pathname.includes('synthetic-handoff')?'[[CONTEXT_LIMIT]]':n===1?'[[CONTINUE]]':'[[ALL_DONE]]') +'</p>';
    const copy=document.createElement('button');copy.type='button';copy.setAttribute('aria-label','Copy');copy.textContent='Copy';a.append(copy);stop.remove();
  },1500);
 });
@@ -54,9 +55,9 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged],viewport:{width:1280,height:850}});
- await context.route('**/*',r=>r.request().url()===route?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
- async function visit(){
-   const page=await context.newPage();await page.goto(route);
+ await context.route('**/*',r=>[route,handoffRoute].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ async function visit(target=route){
+   const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
    await page.waitForFunction(()=>document.documentElement.dataset.chatSignalsState==='idle');
    const cdp=await context.newCDPSession(page);
@@ -142,6 +143,44 @@ try{
  assert.equal(afterRoute.automation.state.sequence,1);
  await a.page.close();await waitFor(b,async()=>Object.values(await slots()).every(x=>x.documentToken!==beforeRoute.documentToken),'closed tab cleanup');
  console.log('PASS: installed session registry idle, arm, denial, terminal, reload, SPA scope and close');
+ // New offer fixture uses a project-scoped synthetic route. No actual
+ // conversation content is copied, opened or sent by rollover.
+ await b.page.close();
+ const h=await visit(handoffRoute);
+ async function submitMarker(tab){
+   await press(tab,'Start');
+   await waitFor(tab,async()=> (await status(tab)).startsWith('Armed'),'handoff armed');
+   await tab.page.locator('#prompt-textarea').fill('synthetic handoff request');
+   await tab.page.locator('[data-testid="send-button"]').click();
+   await waitFor(tab,async()=> (await status(tab)).includes('Context handoff required'),'context terminal');
+ }
+ await submitMarker(h);
+ assert.equal((await status(h)).includes('handoff available'),false,'default off');
+ assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),['synthetic handoff request']);
+ await h.page.reload();await h.page.waitForSelector('#chat-signals-automation-hud');
+ await waitFor(h,async()=> (await status(h)).startsWith('Idle'),'reload idle');
+ await press(h,'⚙');
+ const labelNode=(await hud(h)).find(n=>n.nodeName==='LABEL'&&label(n)==='Offer context handoff (manual)');
+ assert.ok(labelNode,'handoff setting exists');
+ const checkbox=flatten(labelNode).find(n=>n.nodeName==='INPUT');
+ assert.ok(checkbox,'handoff checkbox exists');
+ const {model:checkboxModel}=await h.cdp.send('DOM.getBoxModel',{nodeId:checkbox.nodeId});
+ const q=checkboxModel.content;
+ await h.page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);
+ await waitFor(h,async()=>worker.evaluate(async()=> (await chrome.storage.local.get('chatSignalsAutomationV1.rolloverOffer'))['chatSignalsAutomationV1.rolloverOffer']===true),'opt-in saved');
+ await press(h,'⚙');
+ const pageCount=context.pages().length;
+ await submitMarker(h);
+ await waitFor(h,async()=> (await status(h)).includes('handoff available'),'manual offer visible');
+ assert.ok((await hud(h)).some(n=>n.nodeName==='SMALL'&&label(n).includes('Remaining automatic sends: 30')));
+ assert.equal(context.pages().length,pageCount,'no automatic new tab');
+ assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),['synthetic handoff request'],'no rollover send');
+ await h.page.locator('#prompt-textarea').click();
+ await waitFor(h,async()=>!(await status(h)).includes('handoff available'),'manual intervention clears offer');
+ await h.page.reload();await h.page.waitForSelector('#chat-signals-automation-hud');
+ await waitFor(h,async()=> (await status(h)).startsWith('Idle'),'reload cannot restore offer');
+ assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),[]);
+ console.log('PASS: installed context marker opt-in, default off, remaining budget, no transfer, manual cancellation and reload');
  console.log('PASS: staged installed automation, trusted arm, conversation lock, fresh completion, single continuation, terminal stop and reload');
 }finally{
  if(context)await context.close();
