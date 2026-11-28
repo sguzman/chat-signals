@@ -1,0 +1,135 @@
+/* Explicitly mounted native automation HUD; presentation and local controls only. */
+(function hudModule(root){
+  'use strict';
+  const LEGACY='chatgpt-auto-continue-v1', ID='chat-signals-automation-hud';
+  const phases=Object.freeze({
+    unavailable:'Automation not connected',
+    idle:'Idle — start to arm',
+    acquiring:'Acquiring conversation lock…',
+    armed:'Armed — manually send the first message',
+    active:'Watching fresh response',
+    settling:'Verifying completed response',
+    delay:'Continuing after delay',
+    waiting:'Waiting for dependency',
+    inserting:'Preparing continuation',
+    sent:'Submission attempted — awaiting evidence',
+    stopped:'Automation stopped',
+    conflict:'Legacy Auto-Continue HUD detected — disable it first',
+    error:'Automation stopped — uncertain state'
+  });
+  function presentation(snapshot,blocked){
+    const phase=Object.prototype.hasOwnProperty.call(phases,snapshot?.phase)?snapshot.phase:'unavailable';
+    const active=['acquiring','armed','active','settling','delay','waiting','inserting','sent'].includes(phase);
+    let detail=phases[blocked?'conflict':phase];
+    if(!blocked&&['delay','waiting'].includes(phase)&&Number.isSafeInteger(snapshot.seconds)&&snapshot.seconds>=0&&snapshot.seconds<=86400){
+      const h=Math.floor(snapshot.seconds/3600),m=Math.floor(snapshot.seconds/60)%60,s=snapshot.seconds%60;
+      const pad=n=>String(n).padStart(2,'0');
+      detail+=' — '+(h?`${h}:${pad(m)}:${pad(s)}`:`${m}:${pad(s)}`);
+      if(phase==='waiting'&&['agent','default'].includes(snapshot.source))detail+=' ('+snapshot.source+')';
+    }
+    if(!blocked&&active&&Number.isSafeInteger(snapshot.count)&&Number.isSafeInteger(snapshot.max)&&snapshot.count>=0&&snapshot.max>=1&&snapshot.max<=100&&snapshot.count<=snapshot.max)
+      detail+=` — ${snapshot.count}/${snapshot.max} sends`;
+    const reason=snapshot?.reason;
+    if(!blocked&&phase==='stopped'&&Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
+      detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
+    return Object.freeze({detail,canStart:!blocked&&!active&&phase!=='unavailable',canStop:active,active});
+  }
+  // Mount is explicit. No content script invokes this until the engine exists.
+  // All callbacks are local extension functions; no page events carry authority.
+  async function mount({document:doc,store,onStart,onStop}){
+    const settings=root.ChatSignalsAutomationSettings;
+    if(!settings||!doc?.body||doc.getElementById(ID))return null;
+    const win=doc.defaultView;
+    if(!win)return null;
+    let current={phase:'unavailable'},prefs=settings.normalize(),disposed=false,busy=false,loaded=false,writeChain=Promise.resolve();
+    const host=doc.createElement('div');host.id=ID;
+    const shadow=host.attachShadow({mode:'closed'});
+    const style=doc.createElement('style');
+    style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);box-shadow:0 2px 12px #0003}header{display:flex;gap:6px;align-items:center}strong{flex:1}button,input{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}';
+    shadow.append(style);
+    const add=(parent,tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;};
+    const section=add(shadow,'section'),header=add(section,'header');
+    add(header,'strong','Chat Signals');
+    const start=add(header,'button','Start'),stop=add(header,'button','Stop'),toggle=add(header,'button','⚙');
+    for(const b of [start,stop,toggle])b.type='button';
+    toggle.setAttribute('aria-label','Automation settings');
+    const status=add(section,'div');status.id='status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
+    const panel=add(section,'div');panel.id='settings';panel.hidden=true;
+    toggle.setAttribute('aria-expanded','false');
+    const inputs=new Map();
+    function render(){
+      if(disposed)return;
+      const view=presentation(current,Boolean(doc.getElementById(LEGACY)));
+      if(status.textContent!==view.detail)status.textContent=view.detail;
+      start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
+      stop.disabled=!view.canStop||typeof onStop!=='function';
+      for(const input of inputs.values())input.disabled=!loaded||busy;
+    }
+    function syncInputs(){
+      for(const [key,input] of inputs){
+        if(input.type==='checkbox')input.checked=prefs[key];else input.value=String(prefs[key]);
+      }
+    }
+    function save(key,value){
+      if(disposed||!loaded||!settings.valid(key,value)){syncInputs();return;}
+      prefs=settings.normalize({...prefs,[key]:value});syncInputs();
+      // Serialize changes in this HUD. The run gets a separate immutable snapshot.
+      writeChain=writeChain.then(()=>store.write(key,value)).then(()=>{
+        if(!disposed)notice.textContent='';
+      },()=>{
+        if(!disposed)notice.textContent='Preference not saved — current tab only.';
+      });
+    }
+    for(const [key,labelText] of [['max','Max automatic sends'],['delay','Delay (seconds)'],['waitMinutes','Default wait (minutes)']]){
+      const label=add(panel,'label',labelText),input=add(label,'input');input.type='number';
+      const [,min,max]=settings.numbers[key];input.min=String(min);input.max=String(max);input.step='1';
+      inputs.set(key,input);
+      input.addEventListener('change',e=>{if(e.isTrusted)save(key,input.valueAsNumber);});
+    }
+    const table=add(panel,'table'),head=add(add(table,'thead'),'tr');
+    for(const label of ['Event','Desktop','Sound'])add(head,'th',label);
+    const tbody=add(table,'tbody');
+    for(const [key,[label]] of Object.entries(settings.events)){
+      const row=add(tbody,'tr');add(row,'td',label);
+      for(const channel of ['desktop','sound']){
+        const input=add(add(row,'td'),'input');input.type='checkbox';
+        input.setAttribute('aria-label',label+' '+channel);
+        const setting=channel+'.'+key;inputs.set(setting,input);
+        input.addEventListener('change',e=>{if(e.isTrusted)save(setting,input.checked);});
+      }
+    }
+    add(panel,'small','Settings apply to the next run. Stop conditions always apply.');
+    toggle.addEventListener('click',e=>{if(e.isTrusted){panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));render();}});
+    start.addEventListener('click',async e=>{
+      if(!e.isTrusted||disposed||start.disabled||doc.getElementById(LEGACY))return;
+      busy=true;render();
+      try{await onStart(settings.runSettings(prefs));}
+      catch{if(!disposed)notice.textContent='Could not start automation.';}
+      finally{busy=false;render();}
+    });
+    stop.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||stop.disabled)return;
+      try{onStop();}catch{notice.textContent='Stop failed — reload this tab before retrying.';}
+    });
+    // Closed shadow DOM retargets keyboard events; stop page-level type-to-chat
+    // shortcuts at capture without suppressing native input default actions.
+    const keyGuard=e=>{if(e.composedPath().includes(host))e.stopImmediatePropagation();};
+    for(const type of ['keydown','keypress','keyup'])win.addEventListener(type,keyGuard,true);
+    doc.body.append(host);syncInputs();render();
+    const dispose=()=>{
+      if(disposed)return;disposed=true;
+      for(const type of ['keydown','keypress','keyup'])win.removeEventListener(type,keyGuard,true);
+      win.removeEventListener('pagehide',dispose);host.remove();
+    };
+    win.addEventListener('pagehide',dispose,{once:true});
+    try{prefs=await store.read();loaded=true;}
+    catch{if(!disposed)notice.textContent='Settings unavailable — automation disabled.';}
+    if(disposed)return null;
+    syncInputs();render();
+    return Object.freeze({update(snapshot){current=snapshot||{phase:'unavailable'};render();},dispose});
+  }
+  const api=Object.freeze({mount,presentation});
+  root.ChatSignalsAutomationHUD=api;
+  if(typeof module==='object'&&module.exports)module.exports=api;
+})(globalThis);
