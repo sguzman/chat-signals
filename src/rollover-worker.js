@@ -38,7 +38,7 @@
        if(!Number.isSafeInteger(target)||target<0||target===tabId)return fail();
        const again=await current(tabId,request.key,request.documentToken);
        if(!again||await sourceProof(tabId,proof)!==true)return fail();
-       const ok=broker.offer({sourceTab:tabId,targetTab:target,source:src.scope,sourceDocument:request.documentToken,
+       const ok=broker.offer({sourceTab:tabId,targetTab:target,source:src.scope,sourceDocument:request.documentToken,epoch:request.epoch,
          budget:b,checkpoint:request.checkpoint,expiresAt:request.expiresAt,explicitInput:true,sourceCurrent:true,createdByExtension:true});
        return {ok,opened:true};
      }
@@ -54,7 +54,7 @@
        if(!src||src.scope.chat!==binding.source.chat||src.scope.kind!==binding.source.kind||src.scope.scope!==binding.source.scope)return fail();
        // Revalidate the original offer in its isolated owner, not a saved
        // dashboard report. Proof may disappear on navigation or cancellation.
-       if(await sourceProof(binding.sourceTab,{key:sourceSlot.key,documentToken:binding.sourceDocument,expiresAt:binding.expiresAt,budget:binding.budget})!==true)return fail();
+       if(await sourceProof(binding.sourceTab,{key:sourceSlot.key,documentToken:binding.sourceDocument,epoch:binding.epoch,expiresAt:binding.expiresAt,budget:binding.budget})!==true)return fail();
        const result=broker.claim({sourceTab:binding.sourceTab,targetTab:tabId,sourceDocument:binding.sourceDocument,
          targetDocument:request.documentToken,liveSource:src.scope,destination:dest.scope,explicitClaim:true,
          destinationRegistered:true,destinationFresh:true,uiScopeConfirmed:true,sourcePreserved:true,composerSafe:true});

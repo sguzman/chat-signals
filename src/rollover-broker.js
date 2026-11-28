@@ -35,7 +35,7 @@
      if(!text)return false;
      const p={sourceTab:input.sourceTab,targetTab:input.targetTab,
        source:{chat:input.source.chat,kind:input.source.kind,scope:input.source.scope},
-       sourceDocument:input.sourceDocument,
+       sourceDocument:input.sourceDocument,epoch:input.epoch,
        budget:{max:input.budget.max,used:input.budget.used,rollovers:input.budget.rollovers},
        text,expiresAt:input.expiresAt,timer:null};
      pending.set(input.targetTab,p);
@@ -65,7 +65,7 @@
    function removeTab(id){for(const [target,p] of pending)if(p.sourceTab===id||target===id)drop(target);}
    function binding(targetTab){
      sweep();const p=pending.get(targetTab);
-     return p?Object.freeze({sourceTab:p.sourceTab,sourceDocument:p.sourceDocument,source:Object.freeze({...p.source}),budget:Object.freeze({...p.budget}),expiresAt:p.expiresAt}):null;
+     return p?Object.freeze({sourceTab:p.sourceTab,sourceDocument:p.sourceDocument,epoch:p.epoch,source:Object.freeze({...p.source}),budget:Object.freeze({...p.budget}),expiresAt:p.expiresAt}):null;
    }
    function size(){sweep();return pending.size;}
    return Object.freeze({offer,claim,removeTab,binding,size});

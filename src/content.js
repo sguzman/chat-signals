@@ -646,6 +646,13 @@
   // A browser-attested, provider-background-only one-shot request causes a
   // fresh source observation, not a replay of a historical terminal event.
   function onQueueSync(request,sender,reply){
+    if(request?.type==='chat-signals-handoff-source-proof/v1'){
+      const proof=request.proof;
+      const ok=!disposed&&stateReady&&current&&automationRegisteredScope===routeNonce&&
+        proof?.key===color.hash(current.key)&&proof.documentToken===documentToken&&
+        color.identity(location.href)?.key===current.key&&automationBridge?.sourceProof(proof)===true;
+      reply({ok:!!ok});return false;
+    }
     if(request?.type!=='chat-signals-queue-sync/v1')return false;
     // runtime.onMessage is internal to this extension; cross-extension
     // callers cannot reach it (they enter background onMessageExternal).
@@ -701,7 +708,14 @@
         if(disposed||!current||packet.scope!==routeNonce||automationRegisteredScope!==routeNonce||color.identity(location.href)?.key!==current.key)return;
         try{chrome.runtime.sendMessage({type:metadata.INTERNAL,key:color.hash(current.key),documentToken,state:packet},()=>void chrome.runtime.lastError);}catch{/* read-only metadata */}
       }});
+      function handoffMessage(type,extra={}){
+        if(disposed||!stateReady||!current||automationRegisteredScope!==routeNonce||color.identity(location.href)?.key!==current.key)return Promise.resolve({ok:false});
+        return new Promise(resolve=>{try{chrome.runtime.sendMessage({type,key:color.hash(current.key),documentToken,...extra},
+          ack=>resolve(chrome.runtime.lastError?{ok:false}:ack||{ok:false}));}catch{resolve({ok:false});}});
+      }
       automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
+        openHandoff:request=>handoffMessage('chat-signals-handoff-open/v1',request),
+        cancelHandoff:()=>handoffMessage('chat-signals-handoff-cancel/v1'),
         metadata(view){
           if(!disposed&&current&&automationRegisteredScope===routeNonce&&color.identity(location.href)?.key===current.key)
             automationPublisher?.publish(view,routeNonce);

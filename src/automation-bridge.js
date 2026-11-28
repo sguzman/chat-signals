@@ -4,7 +4,7 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null;
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null,transportAttempt=null;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -34,11 +34,12 @@
    function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
    function show(){
      const offered=handoff?.snapshot()?.phase==='offered';
-     hud?.update({...metadataView,handoff:offered,navigationAttempted:navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
+     hud?.update({...metadataView,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
    }
    function clearHandoff(reason='cancelled'){
      if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
-     handoff?.stop(reason);handoff=null;handoffWitness=null;navigation=null;
+     if(transportAttempt)try{owner.cancelHandoff?.();}catch{/* expiry also revokes */}
+     handoff?.stop(reason);handoff=null;handoffWitness=null;navigation=null;transportAttempt=null;
      if(!disposed)show();
    }
    function offerHandoff(e,v){
@@ -77,7 +78,7 @@
      navigation=root.ChatSignalsRolloverNavigation?.create({open:(...args)=>win.open(...args)});
      handoffTimer=win.setTimeout(()=>{clearHandoff('expired');},policy.TTL);
    }
-   function prepareCheckpoint(value){
+   function sourceCurrent(){
      if(disposed||!handoff||!handoffWitness||legacy()||!connected()||handoff.expire().phase!=='offered'){
        clearHandoff('expired');return null;
      }
@@ -92,15 +93,34 @@
      }else if(live.noticeKind!=='limit'||live.noticeToken!==h.noticeToken||live.lengthNotice?.noticeToken!==h.noticeToken){
        clearHandoff('source-changed');return null;
      }
-     return root.ChatSignalsRolloverCheckpoint?.prompt(value)||null;
+     return true;
    }
-   function openDestination(value){
-     if(!navigation||navigation.attempted())return 'uncertain';
+   function prepareCheckpoint(value){
+     return sourceCurrent()?root.ChatSignalsRolloverCheckpoint?.prompt(value)||null:null;
+   }
+   function sourceProof(proof){
+     const attempt=transportAttempt;
+     if(!attempt||!sourceCurrent()||!proof||proof.expiresAt!==attempt.expiresAt||
+       proof.epoch!==attempt.epoch||proof.budget?.max!==attempt.budget.max||proof.budget?.used!==attempt.budget.used||
+       proof.budget?.rollovers!==attempt.budget.rollovers)return false;
+     return true;
+   }
+   async function openDestination(value){
+     if(!navigation||navigation.attempted()||transportAttempt)return 'uncertain';
      if(!prepareCheckpoint(value))return 'unavailable';
      const api=root.ChatSignalsRolloverNavigation,colors=root.ChatSignalsColor;
      const source=root.ChatSignalsRolloverEvidence?.scopeFromURL(win.location.href,colors);
      const url=source&&api?.find(doc,source,colors,el=>win.getComputedStyle(el));
      if(!url)return 'unavailable';
+     if(typeof owner.openHandoff==='function'){
+       const snapshot=handoff.snapshot();
+       const attempt={epoch:handoffWitness.epoch,expiresAt:snapshot.expiresAt,budget:snapshot.budget};
+       transportAttempt=attempt;show();
+       try{
+         const result=await owner.openHandoff({url,checkpoint:value,...attempt});
+         return transportAttempt===attempt&&result?.ok===true?'attempted':'uncertain';
+       }catch{return 'uncertain';}
+     }
      const attempted=navigation.launch(url,{trusted:true,sourceCurrent:true,confirmed:true,verifiedLink:true});
      show();
      return attempted?'attempted':'uncertain';
@@ -186,7 +206,7 @@
      for(const name of events)win.removeEventListener(name,gesture,true);
      projection.reset();latest=null;witness=null;
    }
-   return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata});
+   return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata,sourceProof});
  }
  root.ChatSignalsAutomationBridge=Object.freeze({create});
  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationBridge;

@@ -163,16 +163,19 @@
         });
       }catch{preview.focus();preview.select();handoffFeedback.textContent='Clipboard unavailable. Copy the selected prompt manually.';}
     });
-    openDestination.addEventListener('click',e=>{
+    openDestination.addEventListener('click',async e=>{
       if(!e.isTrusted||disposed||handoffPanel.hidden||preview.hidden||openDestination.disabled)return;
       const text=onPrepareCheckpoint(checkpoint.value);
       if(!text||text!==preview.value){clearCheckpoint();return;}
       // No context is transmitted. The destination is only a landing page.
-      const result=onOpenDestination(checkpoint.value);
+      openDestination.disabled=true;
+      let result;try{result=await onOpenDestination(checkpoint.value);}catch{result='uncertain';}
+      if(disposed||handoffPanel.hidden)return;
       if(result==='attempted'){
         openDestination.disabled=true;
         handoffFeedback.textContent='Opening requested. Verify the new tab and create a chat there. Copy/paste the reviewed prompt manually.';
       }else if(result==='unavailable'){
+        render();
         handoffFeedback.textContent='No unique matching new-chat link found. Open the correct project manually.';
       }else{
         openDestination.disabled=true;
