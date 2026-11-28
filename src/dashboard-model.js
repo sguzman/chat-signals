@@ -20,11 +20,15 @@
    }
    return Object.freeze(out);
  }
+ function snapshotRows(list,asOf,now){
+   if(!Number.isSafeInteger(asOf)||!Number.isSafeInteger(now)||now<asOf||now-asOf>=30000)return null;
+   return list;
+ }
  function group(r){return !r.fresh?'unknown':r.phase==='waiting'?'waiting':r.lease||r.phase==='acquiring'?'running':r.phase==='stopped'?'stopped':'idle';}
  function totals(list){const result={running:0,waiting:0,stopped:0,unknown:0,idle:0};for(const r of list)result[group(r)]++;return result;}
  function filter(list,mode){return list.filter(r=>mode==='all'||mode==='live'&&['running','waiting'].includes(group(r))||mode===group(r));}
- function countdown(r,now){if(!r.fresh||r.dueAt===null)return '';const s=Math.max(0,Math.ceil((r.dueAt-now)/1000));if(s===0)return 'Due — refresh';const pad=n=>String(n).padStart(2,'0');return s>=3600?Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60):Math.floor(s/60)+':'+pad(s%60);}
- const api=Object.freeze({rows,group,totals,filter,countdown,states,reasons});
+ function countdown(r,now){if(!r.fresh||r.dueAt===null||!Number.isSafeInteger(now))return '';const s=Math.max(0,Math.ceil((r.dueAt-now)/1000));if(s===0)return 'Due — refresh';const pad=n=>String(n).padStart(2,'0');return s>=3600?Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60):Math.floor(s/60)+':'+pad(s%60);}
+ const api=Object.freeze({rows,snapshotRows,group,totals,filter,countdown,states,reasons});
  root.ChatSignalsDashboardModel=api;
  if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);

@@ -19,11 +19,12 @@
 <div><strong id="waiting">—</strong><span>Waiting</span></div>
 <div><strong id="stopped">—</strong><span>Stopped</span></div>
 <div><strong id="unknown">—</strong><span>Unknown</span></div>
+<div><strong id="idle">—</strong><span>Idle</span></div>
 </section>
-<div class="toolbar"><label for="filter">Show</label><select id="filter"><option value="all">All registered</option><option value="live">Running / waiting</option><option value="stopped">Stopped</option><option value="unknown">Unknown</option></select></div>
+<div class="toolbar"><label for="filter">Show</label><select id="filter"><option value="all">All registered</option><option value="live">Running / waiting</option><option value="stopped">Stopped</option><option value="unknown">Unknown</option><option value="idle">Idle</option></select></div>
 <p id="status" role="status">Loading registered tabs…</p>
 <ul id="agents" aria-label="Registered conversations"></ul>
-<p class="foot">Only self-registered conversations are shown. Refresh checks their current routes; stale reports are unknown. No titles or messages are collected.</p>
+<p class="foot">Only self-registered conversations are shown. Counts describe the last verified reports, not a live guarantee. Pause all stops registered extension automation, not site responses or legacy scripts. Session lineage is unavailable until verified rollover resumption. No titles or messages are collected.</p>
 </main>
 </body>
 </html>

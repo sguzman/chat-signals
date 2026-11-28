@@ -22,4 +22,11 @@ test('dashboard projection, group counts and bounded countdown',()=>{
  assert.equal('title' in m.rows([{...base,title:'synthetic'}])[0],false);
  assert.equal(m.rows(Array(257).fill(base)),null);
  assert.equal(Object.isFrozen(rows),true);
+ assert.equal(m.snapshotRows(rows,1000,30999),rows);
+ assert.equal(m.snapshotRows(rows,1000,31000),null);
+ assert.equal(m.snapshotRows(rows,1000,999),null);
+ assert.equal(m.countdown(waiting,NaN),'');
+ const idle=m.rows([{...base,phase:'idle',lease:false,count:0,max:0}]);
+ assert.equal(m.totals(idle).idle,1);
+ assert.equal(m.filter(idle,'idle').length,1);
 });

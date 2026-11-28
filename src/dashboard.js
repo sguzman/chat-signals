@@ -4,34 +4,36 @@
  const model=globalThis.ChatSignalsDashboardModel;
  const byId=id=>document.getElementById(id);
  const status=byId('status'),refresh=byId('refresh'),pause=byId('pause'),filter=byId('filter'),list=byId('agents');
- let rows=[],asOf=0,valid=false,busy=false,timer=null,disposed=false;
+ let rows=[],asOf=0,valid=false,busy=false,timer=null,disposed=false,revision=0;
+ const current=()=>valid&&model.snapshotRows(rows,asOf,Date.now())!==null;
  function add(parent,tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;parent.append(node);return node;}
  function render(){
    const counts=model.totals(rows);
-   for(const k of ['running','waiting','stopped','unknown'])byId(k).textContent=valid?String(counts[k]):'—';
-   pause.disabled=!valid||busy||rows.length===0;
+   for(const k of ['running','waiting','stopped','unknown','idle'])byId(k).textContent=current()?String(counts[k]):'—';
+   pause.disabled=!current()||busy||rows.length===0;
    list.replaceChildren();
-   if(!valid)return;
+   if(!current())return;
    for(const r of model.filter(rows,filter.value)){
      const li=add(list,'li','agent'),head=add(li,'div','agent-head'),identity=add(head,'div','identity');
      const swatch=add(identity,'span','swatch');if(r.hex)swatch.style.backgroundColor=r.hex;
-     add(identity,'span',null,'Conversation '+r.key.slice(0,8));
+     add(identity,'span',null,'Conversation '+r.key.slice(0,8)+' · tab '+r.tabId);
      add(head,'span','state',model.states[r.phase]);
      if(r.fresh&&r.max>0){const p=add(li,'progress');p.max=r.max;p.value=r.count;p.setAttribute('aria-label','Automatic sends used');}
      const meta=add(li,'div','agent-meta');
      add(meta,'span',null,r.fresh&&r.max>0?r.count+' / '+r.max+' sends':r.fresh?'Not running':'Stale report');
-     add(meta,'span',null,model.countdown(r,Date.now())||(r.reason?model.reasons[r.reason]:''));
+     const clock=add(meta,'span',null,model.countdown(r,Date.now())||(r.reason?model.reasons[r.reason]:''));
+     if(r.dueAt!==null)clock.dataset.tab=String(r.tabId);
      const focus=add(li,'button','focus','Focus conversation');focus.type='button';
      focus.setAttribute('aria-label','Focus conversation '+r.key.slice(0,8)+' in tab '+r.tabId);
      focus.addEventListener('click',async e=>{
-       if(!e.isTrusted||disposed||!valid||busy||focus.disabled||Date.now()-asOf>=30000)return;
-       focus.disabled=true;
+       if(!e.isTrusted||disposed||!current()||busy||focus.disabled)return;
+       const attempt=revision;focus.disabled=true;
        try{
          const reply=await new Promise((resolve,reject)=>chrome.runtime.sendMessage(
            {type:'chat-signals-dashboard-focus/v1',tabId:r.tabId,key:r.key},
            x=>chrome.runtime.lastError?reject(Error('unavailable')):resolve(x)));
-         if(!disposed&&valid)status.textContent=reply?.ok===true?'Focus requested.':'Conversation changed or unavailable. Refresh before retrying.';
-       }catch{if(!disposed&&valid)status.textContent='Focus unavailable. Refresh before retrying.';}
+         if(!disposed&&current()&&attempt===revision)status.textContent=reply?.ok===true?'Focus requested.':'Conversation changed or unavailable. Refresh before retrying.';
+       }catch{if(!disposed&&current()&&attempt===revision)status.textContent='Focus unavailable. Refresh before retrying.';}
        finally{if(!disposed)focus.disabled=false;}
      });
    }
@@ -39,27 +41,37 @@
  }
  function expire(){
    if(disposed)return;
-   valid=false;rows=[];render();status.textContent='Snapshot expired. Refresh to check current state.';
+   revision++;valid=false;rows=[];render();status.textContent='Snapshot expired. Refresh to check current state.';
+ }
+ function tick(){
+   timer=null;if(disposed||!valid)return;
+   if(!current()){expire();return;}
+   // Only repaint local countdowns; no background queries or DOM rebuilding.
+   const byTab=new Map(rows.map(r=>[String(r.tabId),r]));
+   for(const node of list.querySelectorAll('[data-tab]')){
+     const row=byTab.get(node.dataset.tab);if(row)node.textContent=model.countdown(row,Date.now());
+   }
+   timer=setTimeout(tick,Math.min(1000,Math.max(1,30000-(Date.now()-asOf))));
  }
  async function load(){
    if(busy||disposed)return;busy=true;refresh.disabled=true;
    if(timer!==null){clearTimeout(timer);timer=null;}
-   valid=false;rows=[];render();status.textContent='Checking registered tabs…';
+   revision++;valid=false;rows=[];render();status.textContent='Checking registered tabs…';
    try{
      const response=await new Promise((resolve,reject)=>{chrome.runtime.sendMessage({type:'chat-signals-dashboard-list/v1'},r=>chrome.runtime.lastError?reject(Error('unavailable')):resolve(r));});
      if(disposed)return;
      const next=response?.ok===true?model.rows(response.rows):null;
      if(!next||!Number.isSafeInteger(response.asOf)||response.asOf>Date.now()||Date.now()-response.asOf>30000)throw Error('invalid snapshot');
      rows=next;asOf=response.asOf;valid=true;render();
-     timer=setTimeout(expire,Math.max(0,30000-(Date.now()-asOf)));
+     tick();
    }catch{if(!disposed){valid=false;rows=[];render();status.textContent='Dashboard unavailable. Refresh to try again.';}}
    finally{busy=false;if(!disposed){refresh.disabled=false;pause.disabled=!valid||rows.length===0;}}
  }
  pause.addEventListener('click',async e=>{
-   if(!e.isTrusted||disposed||busy||pause.disabled||!valid)return;
+   if(!e.isTrusted||disposed||busy||pause.disabled||!current())return;
    busy=true;pause.disabled=true;refresh.disabled=true;
    if(timer!==null){clearTimeout(timer);timer=null;}
-   valid=false;rows=[];render();status.textContent='Pausing registered automation…';
+   revision++;valid=false;rows=[];render();status.textContent='Pausing registered automation…';
    try{
      const r=await new Promise((resolve,reject)=>chrome.runtime.sendMessage({type:'chat-signals-dashboard-pause/v1'},x=>chrome.runtime.lastError?reject(Error('unavailable')):resolve(x)));
      if(disposed)return;
