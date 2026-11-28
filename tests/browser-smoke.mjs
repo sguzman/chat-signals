@@ -16,6 +16,16 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
   const context=await browser.newContext({viewport:{width:1280,height:850}});
   const page=await context.newPage();
   try{
+    // Run the native automation DOM acceptance fixture in both engines.
+    // The file uses only synthetic markup and local repository scripts.
+    const automation=await context.newPage();
+    try{
+      await automation.goto(new URL('./automation-browser.html',import.meta.url).href);
+      const result=await automation.locator('#result').textContent();
+      assert.match(result||'',/^PASS [0-9]+$/,name+': '+result);
+      assert.ok(Number(result.slice(5))>=23,name+': incomplete automation fixture');
+      console.log('PASS '+name+': '+result.slice(5)+' automation DOM assertions');
+    }finally{await automation.close();}
     await page.route('https://chatgpt.com/**',route=>route.fulfill({
       contentType:'text/html',body:html,status:200
     }));
