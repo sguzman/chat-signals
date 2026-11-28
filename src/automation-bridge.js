@@ -243,6 +243,10 @@
        hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onReviewText:reviewText,onMessageJump:direction=>{
          if(disposed||!connected()||!['idle','stopped'].includes(metadataView.phase)||!owner.live()?.main)return 'unavailable';
          return root.ChatSignalsQoLJump?.jump(doc,win,direction)||'unavailable';
+       },onStickyCopy:()=>{
+         if(disposed||!connected()||!['idle','stopped'].includes(metadataView.phase))return 'unavailable';
+         const live=owner.live();if(!live?.main||live.stop||live.notice)return 'unavailable';
+         return root.ChatSignalsQoLCopy?.copy(doc,win,live.main)||'unavailable';
        },onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();

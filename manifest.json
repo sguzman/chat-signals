@@ -36,6 +36,7 @@
         "src/automation-core.js",
         "src/automation-settings.js",
         "src/qol-jump.js",
+        "src/qol-copy.js",
         "src/automation-hud.js",
         "src/automation-observer.js",
         "src/automation-controller.js",

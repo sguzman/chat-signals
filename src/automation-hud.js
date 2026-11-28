@@ -76,7 +76,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText,onMessageJump}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText,onMessageJump,onStickyCopy}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -97,6 +97,7 @@
     const tools=add(section,'div');tools.id='message-jump';tools.hidden=true;
     const up=add(tools,'button','↑ Previous message'),down=add(tools,'button','↓ Next message');
     up.type=down.type='button';
+    const stickyCopy=add(section,'button','Copy visible block');stickyCopy.type='button';stickyCopy.hidden=true;
     const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
     const guidance=add(section,'small');guidance.id='recovery-guidance';guidance.hidden=true;
     const handoff=add(section,'small');handoff.hidden=true;
@@ -137,6 +138,8 @@
       else if(current.review)receiveInfo.textContent='Review only — '+current.review.remaining+' original automatic sends remaining. Copy manually. Nothing sent or armed.';
       tools.hidden=!loaded||prefs.messageJump!==true||typeof onMessageJump!=='function'||Boolean(doc.querySelector('.sm-current-message-jump,.sm-next-message-jump'));
       up.disabled=down.disabled=busy||view.active;
+      stickyCopy.hidden=!loaded||prefs.stickyCopy!==true||typeof onStickyCopy!=='function'||Boolean(doc.querySelector('.sm-sticky-copy-button'));
+      stickyCopy.disabled=busy||view.active;
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
       stop.disabled=!view.canStop||typeof onStop!=='function';
       for(const input of inputs.values())input.disabled=!loaded||busy;
@@ -173,6 +176,14 @@
       if(!e.isTrusted||disposed||tools.hidden||button.disabled||prefs.messageJump!==true)return;
       let result;try{result=onMessageJump(direction);}catch{result='unavailable';}
       notice.textContent=result==='moved'?'':result==='boundary'?'No further mounted message in that direction.':result==='legacy'?'Disable the legacy message-jump script first.':'Message navigation unavailable.';
+    });
+    const copyLabel=add(panel,'label','Sticky copy (visible block)');
+    const copyToggle=add(copyLabel,'input');copyToggle.type='checkbox';inputs.set('stickyCopy',copyToggle);
+    copyToggle.addEventListener('change',e=>{if(e.isTrusted)save('stickyCopy',copyToggle.checked);});
+    stickyCopy.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||stickyCopy.hidden||stickyCopy.disabled||prefs.stickyCopy!==true)return;
+      let result;try{result=onStickyCopy();}catch{result='unavailable';}
+      notice.textContent=result==='requested'?'Native Copy requested.':result==='legacy'?'Disable the legacy sticky-copy script first.':result==='ambiguous'?'No uniquely visible copyable block.':'Native block Copy unavailable.';
     });
     const table=add(panel,'table'),head=add(add(table,'thead'),'tr');
     for(const label of ['Event','Desktop','Sound'])add(head,'th',label);

@@ -10,6 +10,9 @@ async function suite(settings,hud,assert){
   const initial=await store.read();
   eq(initial.rolloverOffer,false,'handoff disabled by default');
   eq(initial.messageJump,false,'jump disabled by default');
+  eq(initial.stickyCopy,false,'copy disabled by default');
+  eq(settings.normalize({stickyCopy:true}).stickyCopy,true,'independent copy preference');
+  eq(settings.normalize({stickyCopy:'true'}).stickyCopy,false,'reject nonboolean copy preference');
   eq(settings.normalize({messageJump:true}).messageJump,true,'independent jump preference');
   eq(settings.normalize({messageJump:'true'}).messageJump,false,'reject nonboolean jump preference');
   eq(settings.runSettings({rolloverOffer:true}).rolloverOffer,true,'explicit handoff preference');

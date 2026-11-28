@@ -8,7 +8,7 @@ test('narrow cross-browser MV3 with Firefox event page and Chromium worker',()=>
  assert.deepEqual(manifest.permissions,['storage','notifications']);
  assert.deepEqual(manifest.content_scripts[0].js,[
   'src/color.js','src/state.js','src/alerts.js','src/chime.js','src/queue-publisher.js',
-  'src/automation-core.js','src/automation-settings.js','src/qol-jump.js','src/automation-hud.js',
+  'src/automation-core.js','src/automation-settings.js','src/qol-jump.js','src/qol-copy.js','src/automation-hud.js',
   'src/automation-observer.js','src/automation-controller.js','src/automation-dom.js',
   'src/automation-runtime.js','src/automation-bridge.js','src/automation-alerts.js',
   'src/automation-metadata.js','src/automation-publisher.js',
