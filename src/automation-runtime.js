@@ -3,8 +3,8 @@
   'use strict';
   const active=new Set(['armed','active','settling','delay','waiting','inserting','sent']);
   const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
-  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
-    let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0;
+  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,alert,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
+    let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null;
     const view=()=>controller.snapshot();
     function render(){
       if(disposed)return;
@@ -17,11 +17,16 @@
       clear();generation++;acquiring=false;editor=null;scope=null;
       const done=release;release=null;done?.();
     }
+    function emit(kind){if(prefs)try{alert?.(kind,prefs);}catch{/* alerts never authorize effects */}}
+    function terminate(){
+      const v=view();
+      emit(v.reason);prefs=null;cleanup();render();
+    }
     function stop(reason='stopped'){
-      controller.stop(reason);cleanup();render();return view();
+      controller.stop(reason);terminate();return view();
     }
     function finishIfStopped(){
-      if(view().phase==='stopped'){cleanup();render();return true;}
+      if(view().phase==='stopped'){terminate();return true;}
       return false;
     }
     function queue(ms){
@@ -47,15 +52,22 @@
     function tick(){
       try{
         const s=safeSample();
-        if(!s){stop('unsafe-or-changed-page');return;}
+        if(!s){
+          const live=release&&!legacy()?sample():null;
+          const notice=live&&same(live,scope)&&live.notice?live.noticeKind:null;
+          stop(notice==='limit'?'observer-limit':notice==='interrupted'?'observer-interrupted':notice?'observer-failed':'unsafe-or-changed-page');return;
+        }
         const now=clock();
         controller.observe(s.evidence,now);
         if(finishIfStopped())return;
         let v=view();
         if(v.phase==='settling'){
           controller.plan(s.evidence,blocks(s.body),now);
-          if(finishIfStopped())return;
           v=view();
+          if(v.phase!=='settling'&&v.milestone)emit('milestone');
+          if(finishIfStopped())return;
+          if(v.phase==='delay')emit('iteration');
+          if(v.phase==='waiting')emit('WAITING');
         }
         if(['delay','waiting'].includes(v.phase)&&now>=v.dueAt){
           const c=freshComposer(s);
@@ -88,11 +100,12 @@
         else cleanup();
       }catch{stop('runtime-error');}
     }
-    function start(prefs){
+    function start(preferences){
       if(disposed||acquiring||release)return false;
       let first;
       try{first=sample();if(!first||first.notice||legacy()||!locks?.request){stop('not-authorized');return false;}}
       catch{stop('not-authorized');return false;}
+      prefs=preferences;
       const token=++generation;
       acquiring=true;render();
       try{
@@ -105,7 +118,7 @@
               const current=safeInitial();
               if(!current){stop('identity-changed');return;}
               scope=current;
-              controller.arm(current.evidence,prefs,clock(),true);
+              controller.arm(current.evidence,preferences,clock(),true);
               if(finishIfStopped())return;
               render();queue(0);
             }catch{stop('runtime-error');}
