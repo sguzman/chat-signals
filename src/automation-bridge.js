@@ -5,7 +5,8 @@
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
    let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null,transportAttempt=null;
-   const landingURL=root.ChatSignalsColor?.identity(win.location.href)?null:win.location.href;
+   const initialURL=typeof win.location?.href==='string'?win.location.href:null;
+   const landingURL=initialURL&&root.ChatSignalsColor&&!root.ChatSignalsColor.identity(initialURL)?initialURL:null;
    let review=null,reviewTimer=null,claimGeneration=0;
    function publish(input,observed){
      if(disposed)return;
@@ -36,7 +37,7 @@
    function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
    function show(){
      const offered=handoff?.snapshot()?.phase==='offered';
-     hud?.update({...metadataView,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&!!latest&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
+     hud?.update({...metadataView,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&latest?.phase==='idle'&&latest.epoch===0&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
    }
    function clearHandoff(reason='cancelled'){
      if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
@@ -137,6 +138,9 @@
      const scope=api?.scopeFromURL(win.location.href,colors);
      if(!scope||nav?.candidate(scope,landingURL,colors)!==landingURL||!live||live.stopVisible||live.notice||live.evidence.historical!==false||live.evidence.phase!=='idle'||live.evidence.epoch!==0)return null;
      if(nav.find(doc,scope,colors,el=>win.getComputedStyle(el))!==landingURL)return null;
+     // An idle observer alone cannot establish that an assigned chat is empty.
+     const main=doc.querySelector('main');
+     if(!main||main.querySelector('[data-message-author-role],[data-testid^="conversation-turn"]'))return null;
      const c=composer({stopVisible:false,manualInterference:false});
      if(!c.unique||!c.empty||!c.attachmentFree||c.legacyHUD)return null;
      return {scope,route:live.evidence.route,document:live.evidence.document,revision:live.evidence.revision,editor:c.editor};

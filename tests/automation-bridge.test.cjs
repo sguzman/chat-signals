@@ -4,6 +4,8 @@ const api=require('../src/automation-bridge.js');
 const observer=require('../src/automation-observer.js');
 function suite(api,observer,assert){
  const state=(phase,reason,epoch,changed,confidence='observed')=>({phase,reason,epoch,changed,confidence});
+ // Keep this minimal adapter without a browser location: missing navigation
+ // context must fail closed without breaking ordinary observation.
  const doc={getElementById:()=>null},win={removeEventListener(){}};
  let live={route:'test-route',document:'test-document',leaseKey:'test-lock',main:{},assistant:{},assistantToken:1,actionToken:2,stop:false,notice:false};
  const body={};

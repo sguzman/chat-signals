@@ -221,7 +221,8 @@ try{
  const destination={page:next,cdp:await context.newCDPSession(next)};
  await next.waitForSelector('#chat-signals-automation-hud');
  await next.evaluate(url=>{document.querySelector('#turns').replaceChildren();history.pushState({},'',url);window.dispatchEvent(new PopStateEvent('popstate'));},assigned);
- await waitFor(destination,async()=>await next.evaluate(()=>document.documentElement.dataset.chatSignalsState==='idle'),'destination registered idle');
+ await waitFor(destination,async()=>await next.evaluate(()=>document.documentElement.dataset.chatSignalsState==='idle'),'destination observer idle');
+ await waitFor(destination,async()=>Object.values(await slots()).some(x=>x.automation?.state.phase==='idle'&&x.documentToken!==undefined&&x.key!==undefined)&& (await hud(destination)).some(n=>n.nodeName==='BUTTON'&&label(n)==='Receive checkpoint'&&attr(n,'hidden')===null),'destination review ready');
  await press(destination,'Receive checkpoint');
  await waitFor(destination,async()=> (await hud(destination)).some(n=>attr(n,'id')==='received-checkpoint'&&attr(n,'hidden')===null),'destination review received');
  const received=(await hud(destination)).find(n=>attr(n,'id')==='received-checkpoint');
