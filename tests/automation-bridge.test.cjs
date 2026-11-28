@@ -31,7 +31,13 @@ function suite(api,observer,assert){
  live={...live,assistantToken:1,document:'other'};eq(bridge.read(),null,'changed document');
  live={...live,document:'test-document'};
  pub(state('failed','visible-input-stream-error',2,6));eq(bridge.read().evidence.freshTerminal,false,'failure');
+ pub(state('submitted','user-submit-intent',3,7));
+ pub(state('generating','stop-visible',3,8));
+ pub(state('finished','fresh-assistant-terminal-action',3,9,'inferred'));
+ eq(bridge.read().evidence.freshTerminal,false,'missing original witness');
+ pub(state('finished','fresh-assistant-terminal-action',3,9,'inferred'),{assistantToken:1,actionToken:2});
+ eq(bridge.read().evidence.freshTerminal,false,'late witness cannot authorize');
  bridge.dispose();eq(bridge.read(),null,'disposed');
  return n;
 }
-test('bridge requires an unchanged live terminal witness',()=>{assert.equal(suite(api,observer,assert.equal),15);});
+test('bridge requires an unchanged live terminal witness',()=>{assert.equal(suite(api,observer,assert.equal),17);});
