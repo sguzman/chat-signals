@@ -63,8 +63,12 @@
      return result;
    }
    function removeTab(id){for(const [target,p] of pending)if(p.sourceTab===id||target===id)drop(target);}
+   function binding(targetTab){
+     sweep();const p=pending.get(targetTab);
+     return p?Object.freeze({sourceTab:p.sourceTab,sourceDocument:p.sourceDocument,source:Object.freeze({...p.source}),budget:Object.freeze({...p.budget}),expiresAt:p.expiresAt}):null;
+   }
    function size(){sweep();return pending.size;}
-   return Object.freeze({offer,claim,removeTab,size});
+   return Object.freeze({offer,claim,removeTab,binding,size});
  }
  root.ChatSignalsRolloverBroker=Object.freeze({create,TTL,CAP});
  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsRolloverBroker;

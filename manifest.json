@@ -13,6 +13,11 @@
       "src/queue-publisher.js",
       "src/automation-metadata.js",
       "src/automation-registry.js",
+      "src/rollover-checkpoint.js",
+      "src/rollover-evidence.js",
+      "src/rollover-navigation.js",
+      "src/rollover-broker.js",
+      "src/rollover-worker.js",
       "src/background.js"
     ],
     "service_worker": "src/background.js"

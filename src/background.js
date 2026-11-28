@@ -7,6 +7,7 @@
     importScripts('queue-publisher.js');
   if(!root.ChatSignalsAutomationMetadata&&typeof importScripts==='function')importScripts('automation-metadata.js');
   if(!root.ChatSignalsAutomationRegistry&&typeof importScripts==='function')importScripts('automation-registry.js');
+  if(typeof importScripts==='function'&&!root.ChatSignalsRolloverWorker)importScripts('rollover-checkpoint.js','rollover-evidence.js','rollover-navigation.js','rollover-broker.js','rollover-worker.js');
   const automationMetadata=root.ChatSignalsAutomationMetadata,automationRegistry=root.ChatSignalsAutomationRegistry;
   const colors=root.ChatSignalsColor;
   const queuePublisher=root.ChatSignalsQueuePublisher;
@@ -184,6 +185,17 @@
       });}catch{resolve(null);}
     });
   }
+  // Only explicit isolated extension messages can reach this broker.
+  // The source callback must re-attest the still-live offer.
+  const rolloverWorker=root.ChatSignalsRolloverWorker&&root.ChatSignalsRolloverBroker?
+    root.ChatSignalsRolloverWorker.create({
+      broker:root.ChatSignalsRolloverBroker.create({checkpoint:root.ChatSignalsRolloverCheckpoint}),
+      colors,evidence:root.ChatSignalsRolloverEvidence,navigation:root.ChatSignalsRolloverNavigation,checkpoint:root.ChatSignalsRolloverCheckpoint,
+      registered:async id=>(await get())[String(id)],
+      liveURL:id=>new Promise(resolve=>{try{chrome.tabs.get(id,tab=>resolve(chrome.runtime.lastError?null:tab?.url||null));}catch{resolve(null);}}),
+      createTab:url=>new Promise(resolve=>{try{chrome.tabs.create({url,active:true},tab=>resolve(chrome.runtime.lastError?null:tab?.id));}catch{resolve(null);}}),
+      sourceProof:(id,proof)=>new Promise(resolve=>{try{chrome.tabs.sendMessage(id,{type:'chat-signals-handoff-source-proof/v1',proof}, {frameId:0},ack=>resolve(!chrome.runtime.lastError&&ack?.ok===true));}catch{resolve(false);}})
+    }):null;
   function forwardQueue(tabId,signal){
     // Queue may not be installed: forwarding failure is never a reason to
     // disrupt this add-on's state, icons, notifications or color identity.
@@ -261,6 +273,10 @@
        !/^https:\/\/chatgpt\.com\//.test(sender.url||sender.tab.url||'')||
        !/^[0-9a-f]{16}$/.test(request?.key||'')||
        !/^[0-9a-f]{32}$/.test(request?.documentToken||''))return false;
+    if(rolloverWorker&&Object.values(root.ChatSignalsRolloverWorker.TYPES).includes(request.type)){
+      if(sender.frameId!==undefined&&sender.frameId!==0)return false;
+      serialize(()=>rolloverWorker.handle(tabId,request)).then(reply,()=>reply({ok:false}));return true;
+    }
     if(request.type==='chat-signals-register'){
       serialize(()=>register(tabId,request.key,request.documentToken,request.automationScope))
         .then(reply,()=>reply({hex:null}));
@@ -319,6 +335,7 @@
     });
   });
   chrome.tabs.onRemoved.addListener(tabId=>{
+    rolloverWorker?.removeTab(tabId);
     serialize(async()=>{
       const slots=await get();
       if(Object.prototype.hasOwnProperty.call(slots,String(tabId))){
