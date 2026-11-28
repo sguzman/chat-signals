@@ -217,7 +217,11 @@ try{
  // DNS for the real host is blocked in this disposable fixture. Once the
  // exact browser-created tab is attached, explicitly load the intercepted
  // landing document in that same tab (not a replacement tab).
- await next.waitForURL(landing,{waitUntil:'domcontentloaded'});
+ // Wait for the source-side worker acknowledgement, not the initial
+ // browser navigation (which may have failed against the DNS guard).
+ await waitFor(h,async()=> (await hud(h)).some(n=>n.nodeName==='SMALL'&&label(n).startsWith('Opening requested.')),'background handoff acknowledgement');
+ assert.equal(context.pages().length,pageCount+1,'exactly one destination created');
+ await next.route(landing,r=>r.fulfill({status:200,contentType:'text/html',body:html}));
  await next.goto(landing,{waitUntil:'domcontentloaded'});
  await next.waitForFunction(()=>Array.isArray(window.syntheticSends),{},{timeout:10000});
  await next.waitForSelector('#chat-signals-automation-hud');
