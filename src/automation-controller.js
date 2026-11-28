@@ -8,9 +8,9 @@
   function create(core){
     let run=null,pending=null,stage='idle',reason=null,last=null;
     const snapshot=()=>Object.freeze({phase:stage,reason,count:run?.count??last?.count??0,max:run?.settings.max??last?.max??0,
-      dueAt:pending?.dueAt??null,source:pending?.source??null});
-    function stop(why='stopped'){
-      if(run)last={count:run.count,max:run.settings.max};
+      dueAt:pending?.dueAt??null,source:pending?.source??null,milestone:pending?.milestone??last?.milestone??false});
+    function stop(why='stopped',milestone=false){
+      if(run)last={count:run.count,max:run.settings.max,milestone};
       run=null;pending=null;stage='stopped';reason=why;return snapshot();
     }
     function arm(e,prefs,now,lease){
@@ -65,7 +65,7 @@
       observe(e,now);
       if(!run||stage!=='settling'||now<run.settleAt)return snapshot();
       const decision=core.planNext(run,e,blocks,now);
-      if(decision.kind!=='schedule')return stop(decision.reason);
+      if(decision.kind!=='schedule')return stop(decision.reason,decision.milestone===true);
       pending=decision;run.deadline=decision.deadline;
       stage=decision.source==='continue'?'delay':'waiting';return snapshot();
     }
