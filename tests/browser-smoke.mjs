@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {firefox,chromium} from 'playwright';
 const read=name=>readFile(new URL('../'+name,import.meta.url),'utf8');
-const scripts=await Promise.all(['src/color.js','src/state.js','src/alerts.js','src/chime.js','src/content.js'].map(read));
+const scripts=await Promise.all(['src/color.js','src/state.js','src/alerts.js','src/chime.js','src/automation-dom.js','src/content.js'].map(read));
 const html='<!doctype html><html><head><title>Synthetic Chat</title>'+
   '<link rel="icon" href="/synthetic-icon-a.ico" type="image/x-icon" sizes="16x16">'+
   '<link rel="icon" href="/synthetic-icon-b.svg" type="image/svg+xml" sizes="any">'+

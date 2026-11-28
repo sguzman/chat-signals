@@ -1,8 +1,10 @@
 /* Conservative current-reply and composer adapter. No send effects or transcript persistence. */
 (function domModule(root){
   'use strict';
-  const USER='[data-message-author-role="user"],[data-turn="user"],[data-conversation-role="user"]';
-  const ASSISTANT='[data-message-author-role="assistant"],[data-turn="assistant"],[data-conversation-role="assistant"],[data-chatgpt-agent-turn-start]';
+  const USER_SHELL='[data-content-search-unit-key$=":user"]';
+  const ASSISTANT_SHELL='[data-content-search-unit-key$=":assistant"]';
+  const USER='[data-message-author-role="user"],[data-turn="user"],[data-conversation-role="user"],'+USER_SHELL;
+  const ASSISTANT='[data-message-author-role="assistant"],[data-turn="assistant"],[data-conversation-role="assistant"],[data-chatgpt-agent-turn-start],'+ASSISTANT_SHELL;
   const TURN='[data-testid^="conversation-turn"],[data-turn-key]';
   const BODY='[data-response-body]';
   const RENDER='[data-dil-response],.markdown';
@@ -50,6 +52,12 @@
     const actual=role?.closest(`[data-message-author-role="${kind}"]`)||role;
     if(!actual)return null;
     const valid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(x);
+    // Prefer the explicit role-qualified shell identity when both shell
+    // and inner legacy markers are present, so they name the same turn.
+    const shell=actual.closest(kind==='user'?USER_SHELL:ASSISTANT_SHELL);
+    const shellKey=shell?.getAttribute('data-content-search-unit-key');
+    if(typeof shellKey==='string'&&/^[A-Za-z0-9_.:-]{1,240}$/.test(shellKey)&&shellKey.endsWith(':'+kind)&&shellKey.length>kind.length+1)
+      return kind+':shell:'+shellKey;
     const raw=actual.getAttribute('data-message-id');
     if(valid(raw))return kind+':'+raw;
     // Modern shell turns expose an explicit opaque turn key rather than
@@ -71,6 +79,21 @@
     return ids.size===1?[...ids][0]:null;
   }
   function one(items){return items.length===1?items[0]:null;}
+  function mainScope(doc){
+    // Choose the unique conversation landmark rather than the first main.
+    // Before turns exist, use the unique live composer landmark.
+    const mains=[...doc.querySelectorAll('main')];
+    if(mains.length>8)return null;
+    const roleMains=mains.filter(m=>{
+      const role=m.querySelector(USER+','+ASSISTANT);
+      return role&&role.closest('main')===m;
+    });
+    if(roleMains.length>1)return null;
+    if(roleMains.length===1)return roleMains[0];
+    const editorMains=mains.filter(m=>[...m.querySelectorAll(EDITOR)].some(e=>e.closest('main')===m&&visible(e)&&e.isContentEditable&&e.closest('form')));
+    if(editorMains.length>1)return null;
+    return editorMains[0]||one(mains);
+  }
   function boundedMatches(scope,selector,cap=2048){
     if(!scope)return null;
     const queue=[scope],found=[];
@@ -184,11 +207,11 @@
     const rejected=()=>Object.freeze({unique:false,empty:false,attachmentFree:false,manualInterference:true,
       stopVisible:true,legacyHUD:!!doc?.getElementById(LEGACY),sameEditor:false,exactText:false,enabledSend:false,editor:null,send:null});
     if(!doc||typeof stopVisible!=='boolean'||typeof manualInterference!=='boolean')return rejected();
-    const main=one([...doc.querySelectorAll('main')]);
+    const main=mainScope(doc);
     if(!main)return rejected();
-    const editors=[...main.querySelectorAll(EDITOR)].filter(e=>visible(e)&&e.isContentEditable&&e.closest('form'));
+    const editors=[...doc.querySelectorAll(EDITOR)].filter(e=>visible(e)&&e.isContentEditable&&e.closest('form'));
     const editor=one(editors);
-    if(!editor)return rejected();
+    if(!editor||editor.closest('main')!==main)return rejected();
     const form=editor.closest('form');
     const controls=[...form.querySelectorAll(SEND)].filter(visible);
     const send=one(controls);
@@ -217,6 +240,6 @@
       sameEditor:editor===expectedEditor,exactText:safe&&value==='continue'&&editor.childElementCount<=1,
       enabledSend,editor,send});
   }
-  root.ChatSignalsAutomationDOM=Object.freeze({pair,firstUser,classifyBlocks,composer});
+  root.ChatSignalsAutomationDOM=Object.freeze({pair,firstUser,classifyBlocks,composer,mainScope});
   if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationDOM;
 })(globalThis);

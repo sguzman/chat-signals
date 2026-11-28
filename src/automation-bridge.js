@@ -47,9 +47,9 @@
      const scope={kind,scope:colors.hash(kind+':'+m[1])};
      return nav.candidate(scope,href,colors)===href?scope:null;
    }
-   const TURN_SELECTOR='[data-message-author-role],[data-conversation-role],[data-testid^="conversation-turn"],[data-turn-key]';
+   const TURN_SELECTOR='[data-message-author-role],[data-turn="user"],[data-turn="assistant"],[data-conversation-role],[data-testid^="conversation-turn"],[data-turn-key],[data-content-search-unit-key$=":user"],[data-content-search-unit-key$=":assistant"]';
    function newChatComposer(){
-     const main=doc.querySelector('main');
+     const main=DOM.mainScope(doc);
      if(!main||main.querySelector(TURN_SELECTOR))return null;
      const c=composer({stopVisible:false,manualInterference:false});
      return c.unique&&c.editor&&!c.legacyHUD?c:null;
@@ -245,8 +245,8 @@
      if(!scope||nav?.candidate(scope,landingURL,colors)!==landingURL||!live||live.stopVisible||live.notice||live.evidence.historical!==false||live.evidence.phase!=='idle'||live.evidence.epoch!==0)return null;
      if(nav.find(doc,scope,colors,el=>win.getComputedStyle(el))!==landingURL)return null;
      // An idle observer alone cannot establish that an assigned chat is empty.
-     const main=doc.querySelector('main');
-     if(!main||main.querySelector('[data-message-author-role],[data-testid^="conversation-turn"]'))return null;
+     const main=DOM.mainScope(doc);
+     if(!main||main.querySelector(TURN_SELECTOR))return null;
      const c=composer({stopVisible:false,manualInterference:false});
      if(!c.unique||!c.empty||!c.attachmentFree||c.legacyHUD)return null;
      return {scope,route:live.evidence.route,document:live.evidence.document,revision:live.evidence.revision,editor:c.editor};

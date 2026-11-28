@@ -65,6 +65,22 @@ try{
  const legacy=document.createElement('div');legacy.id='chatgpt-auto-continue-v1';document.body.append(legacy);
  eq(composer().legacyHUD,true,'legacy conflict');legacy.remove();
  eq(composer({stopVisible:true}).stopVisible,true,'live stop');
+ // Multi-main shell variant: no legacy role attributes.
+ const otherMain=document.createElement('main');otherMain.textContent='Other landmark';
+ document.body.prepend(otherMain);
+ main.innerHTML='<article data-turn-key="synthetic-pair"><div data-content-search-unit-key="synthetic-pair:user">Example</div><div data-content-search-unit-key="synthetic-pair:assistant"><div data-dil-response><p>[[CONTINUE]]</p></div><button aria-label="Copy">Copy</button></div></article><form><div id="prompt-textarea" contenteditable="true"><p><br></p></div><button data-testid="send-button" disabled>Send</button></form>';
+ owner=main.querySelector('[data-content-search-unit-key$=":assistant"]');
+ eq(dom.mainScope(document),main,'active conversation selected over unrelated landmark');
+ eq(dom.firstUser(main),'user:shell:synthetic-pair:user','shell first user');
+ eq(getPair(owner).assistant,'assistant:shell:synthetic-pair:assistant','shell assistant');
+ eq(parse(owner).status,'CONTINUE','shell response renderer');
+ eq(composer().empty,true,'unique composer with second landmark');
+ otherMain.innerHTML='<div data-content-search-unit-key="different:user">Example</div>';
+ eq(dom.mainScope(document),null,'two role-bearing landmarks rejected');
+ eq(composer().unique,false,'ambiguous conversation cannot send');
+ otherMain.innerHTML='<form><div contenteditable="true" data-composer-markdown><p><br></p></div></form>';
+ eq(composer().unique,false,'second live editor rejected');
+ otherMain.remove();
  result.textContent='PASS '+passed;document.title=result.textContent;
 }catch(e){result.textContent='FAIL '+e.message;document.title='FAIL';}
 </script></html>

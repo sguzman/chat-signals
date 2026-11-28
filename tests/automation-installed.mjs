@@ -20,6 +20,8 @@ const paramAssigned='https://chatgpt.com/c/synthetic-first-chat?model=synthetic#
 const transientRoute='https://chatgpt.com/?model=transient';
 const transientAssigned='https://chatgpt.com/c/synthetic-transient-chat';
 const mismatchRoute='https://chatgpt.com/?model=mismatch';
+const dualMainRoute='https://chatgpt.com/?model=dualmain';
+const dualMainAssigned='https://chatgpt.com/c/synthetic-dualmain-chat';
 const shellRoute='https://chatgpt.com/g/g-p-shellqa/project';
 const shellAssigned='https://chatgpt.com/g/g-p-shellqa/c/synthetic-first-chat';
 const newProject='https://chatgpt.com/g/g-p-freshqa/project';
@@ -40,6 +42,7 @@ window.syntheticSends=[];
 const shell=location.pathname==='/g/g-p-shellqa/project';
 const transitional=new URL(location.href).searchParams.get('model')==='transient';
 const mismatched=new URL(location.href).searchParams.get('model')==='mismatch';
+const dualMain=new URL(location.href).searchParams.get('model')==='dualmain';
 if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'||shell)document.querySelector('#turns').replaceChildren();
 let editor=document.querySelector('#prompt-textarea');
 const send=document.querySelector('[data-testid="send-button"]'),turns=document.querySelector('#turns');
@@ -52,6 +55,9 @@ send.addEventListener('click',()=>{
  if(transitional&&window.syntheticSends.length===1){
    history.replaceState({},'', '/c'); // deliberately unassigned synthetic intermediate
    setTimeout(()=>history.replaceState({},'', '/c/synthetic-transient-chat'),750);
+ }else if(dualMain&&window.syntheticSends.length===1){
+   const landmark=document.createElement('main');landmark.textContent='Other landmark';document.body.prepend(landmark);
+   history.replaceState({},'', '/c/synthetic-dualmain-chat');
  }else if(mismatched&&window.syntheticSends.length===1){
    history.replaceState({},'', '/g/g-p-otherqa/c/synthetic-mismatch');
  }else if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'){
@@ -67,6 +73,16 @@ send.addEventListener('click',()=>{
  const a=document.createElement('article');a.dataset.testid='conversation-turn-assistant-'+n;
  a.innerHTML='<div data-message-author-role="assistant" data-message-id="synthetic-a'+n+'"><div class="markdown"></div></div>';
  if(shell){a.dataset.turnKey='synthetic-a'+n;a.firstElementChild.removeAttribute('data-message-id');}turns.append(a);
+ if(dualMain){
+   const pair=document.createElement('article');pair.dataset.turnKey='synthetic-pair-'+n;
+   const user=u.firstElementChild,assistant=a.firstElementChild;
+   user.removeAttribute('data-message-author-role');user.removeAttribute('data-message-id');
+   assistant.removeAttribute('data-message-author-role');assistant.removeAttribute('data-message-id');
+   user.dataset.contentSearchUnitKey='synthetic-pair-'+n+':user';
+   assistant.dataset.contentSearchUnitKey='synthetic-pair-'+n+':assistant';
+   pair.append(user,assistant);turns.append(pair);u.remove();a.remove();
+   assistant.querySelector('.markdown').setAttribute('data-dil-response','');
+ }
  const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop';document.querySelector('form').append(stop);
  setTimeout(()=>{
    if(location.pathname.includes('synthetic-notice-')){
@@ -78,8 +94,9 @@ send.addEventListener('click',()=>{
      }
      stop.remove();return;
    }
-   a.querySelector('.markdown').innerHTML='<p>'+ (location.pathname.includes('synthetic-handoff')?'[[CONTEXT_LIMIT]]':n===1?'[[CONTINUE]]':'[[ALL_DONE]]') +'</p>';
-   const copy=document.createElement('button');copy.type='button';copy.setAttribute('aria-label','Copy');copy.textContent='Copy';a.append(copy);stop.remove();
+   const activeAssistant=dualMain?turns.querySelector('[data-content-search-unit-key="synthetic-pair-'+n+':assistant"]'):a;
+   activeAssistant.querySelector('.markdown').innerHTML='<p>'+ (location.pathname.includes('synthetic-handoff')?'[[CONTEXT_LIMIT]]':n===1?'[[CONTINUE]]':'[[ALL_DONE]]') +'</p>';
+   const copy=document.createElement('button');copy.type='button';copy.setAttribute('aria-label','Copy');copy.textContent='Copy';activeAssistant.append(copy);stop.remove();
  },1500);
 });
 </script></body></html>`;
@@ -99,7 +116,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
- await context.route(/^https?:\/\//,r=>[route,newRoute,paramRoute,transientRoute,mismatchRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route(/^https?:\/\//,r=>[route,newRoute,paramRoute,transientRoute,mismatchRoute,dualMainRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -341,7 +358,7 @@ try{
  console.log('PASS: installed strict length notice offers guidance, ambiguous and mixed notices do not, no rollover send');
  // Fresh unassigned chat: arm before first manual Send, then assign a
  // conversation in the same document. No first prompt is automated.
- for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned],[shellRoute,shellAssigned],[paramRoute,paramAssigned],[transientRoute,transientAssigned]]){
+ for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned],[shellRoute,shellAssigned],[paramRoute,paramAssigned],[transientRoute,transientAssigned],[dualMainRoute,dualMainAssigned]]){
    const fresh=await visit(landingURL);
    await press(fresh,'Start');
    await waitFor(fresh,async()=> (await status(fresh)).includes('first message in this new chat'),'new chat armed');
@@ -355,7 +372,7 @@ try{
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic first prompt','continue']);
    await fresh.page.close();
  }
- console.log('PASS: root and project empty chat, intermediate unassigned route, manual first send, assigned conversation lock and single continuation');
+ console.log('PASS: root and project empty chat, intermediate unassigned route, dual-main role-qualified shell, manual first send, assigned conversation lock and single continuation');
  const mismatch=await visit(mismatchRoute);
  await press(mismatch,'Start');
  await waitFor(mismatch,async()=> (await status(mismatch)).includes('first message in this new chat'),'mismatch fixture armed');

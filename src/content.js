@@ -36,8 +36,16 @@
   const SEND='button[data-testid="send-button"],button[data-testid="composer-submit-button"],button[aria-label="Send prompt" i],button[aria-label="Send message" i],button[aria-label="Send" i],button[data-testid="regenerate-response-button"],button[data-testid="retry-button"]';
   const EDITOR='#prompt-textarea,[data-testid="prompt-textarea"],[contenteditable="true"][role="textbox"]';
   const ASSISTANT='[data-message-author-role="assistant"],[data-turn="assistant"],'+
-    '[data-conversation-role="assistant"],[data-chatgpt-agent-turn-start]';
+    '[data-conversation-role="assistant"],[data-chatgpt-agent-turn-start],[data-content-search-unit-key$=":assistant"]';
   const TURN='[data-testid^="conversation-turn"],[data-turn-key]';
+  const SHELL_ASSISTANT='[data-content-search-unit-key$=":assistant"]';
+  const SHELL_USER='[data-content-search-unit-key$=":user"]';
+  function conversationMain(){
+    const dom=globalThis.ChatSignalsAutomationDOM;
+    if(dom)return dom.mainScope(document);
+    const mains=document.querySelectorAll('main');
+    return mains.length===1?mains[0]:null;
+  }
   // Only explicit terminal Copy controls certify completion. Generic action
   // toolbars can contain feedback, speech, share or other buttons while a
   // reply is still being generated.
@@ -68,12 +76,19 @@
       const turn=node?.closest?.(TURN);
       if(turn&&turn!==checkedTurn&&main.contains(turn)){
         checkedTurn=turn;
-        if(turn.querySelector(ASSISTANT))return turn;
+        const assistant=turn.querySelector(ASSISTANT);
+        if(assistant){
+          const shell=turn.querySelector(SHELL_ASSISTANT);
+          // A shared shell includes the user unit. Its Copy button must
+          // never certify completion of the assistant unit.
+          if(shell&&turn.querySelector(SHELL_USER))return shell;
+          return turn;
+        }
         // A user-only turn is not an assistant. Skip its descendants.
         walker.currentNode=turn;
       }else if(node?.matches?.(ASSISTANT)){
         // Some site versions have no identifiable outer turn wrapper.
-        return node.closest('article')||node;
+        return node.matches(SHELL_ASSISTANT)?node:node.closest('article')||node;
       }
       if(!walker.previousNode())break;
     }
@@ -102,7 +117,7 @@
   }
   function safeBanner(node){
     return node?.nodeType===1&&node.isConnected&&
-      !node.closest('[data-message-author-role],.markdown,.prose,[contenteditable="true"]')&&
+      !node.closest('[data-message-author-role],[data-content-search-unit-key],.markdown,.prose,[contenteditable="true"]')&&
       !node.closest('#prompt-textarea,[data-testid="prompt-textarea"]')&&
       node.childElementCount<=1;
   }
@@ -110,7 +125,7 @@
     const nodes=document.querySelectorAll(STATUS_SELECTOR);
     for(let i=0;i<Math.min(nodes.length,24);i++){
       const node=nodes[i];
-      if(!present(node)||node.closest('[data-message-author-role]'))continue;
+      if(!present(node)||node.closest('[data-message-author-role],[data-content-search-unit-key]'))continue;
       if(node.textContent.length>180)continue;
       const kind=classifyNotice(node.textContent);
       if(kind)return {kind,id:token(node)};
@@ -118,7 +133,7 @@
     // Connection/stream-error banners may have no alert role or test id.
     // Inspect bounded small status leaves outside message bodies, matching
     // only the exact known phrases. No message content is persisted.
-    const main=document.querySelector('main');
+    const main=conversationMain();
     if(!main)return null;
     const items=main.querySelectorAll('div,span,p');
     let inspected=0;
@@ -138,7 +153,7 @@
     return null;
   }
   function sample(assistantScope){
-    const main=document.querySelector('main');
+    const main=conversationMain();
     const last=assistantScope===undefined?lastAssistant(main):assistantScope;
     const action=last?.querySelector(ACTION);
     const notice=visibleNotice();
@@ -404,7 +419,7 @@
     });}catch{applyHex(color.choose(key));ready(null);}
   }
   const STRUCTURAL=ASSISTANT+','+
-    '[data-testid^="conversation-turn"],'+STOP+','+SEND+','+ACTION+','+
+    '[data-testid^="conversation-turn"],[data-turn-key],'+SHELL_USER+','+STOP+','+SEND+','+ACTION+','+
     STATUS_SELECTOR;
   function relevantChanges(records){
     // Stop/Send may swap their SVG glyph in-place, with no child insertion.
@@ -412,6 +427,7 @@
     for(const record of records){
       if(record.type!=='attributes')continue;
       const node=record.target;
+      if(['data-turn-key','data-content-search-unit-key','data-message-author-role'].includes(record.attributeName))return true;
       if((node.localName==='path'||node.localName==='button'||node.localName==='svg')&&
          node.closest?.('form')?.querySelector(EDITOR))return true;
     }
@@ -458,7 +474,7 @@
     // Watch only controls/footers outside reply text. A message-body
     // mutation, even in a very long response, is not completion evidence.
     return Boolean(node.closest?.(TURN)&&
-      !node.closest('[data-message-author-role],.markdown,.prose,[contenteditable="true"]'));
+      !node.closest('[data-message-author-role],[data-content-search-unit-key],.markdown,.prose,[contenteditable="true"]'));
   }
   function terminalChanges(records){
     const phase=tracker.snapshot().phase;
@@ -520,7 +536,7 @@
     });
     observer.observe(main,{subtree:true,childList:true,attributes:true,
       attributeFilter:['d','aria-label','data-testid','title','class','style',
-        'hidden','disabled','aria-hidden']});
+        'hidden','disabled','aria-hidden','data-turn-key','data-content-search-unit-key','data-message-author-role']});
   }
   function cancelInterruptionGrace(){
     if(interruptionGraceJob)clearTimeout(interruptionGraceJob);
@@ -597,7 +613,7 @@
         tracker.intent(baseline);publish(baseline);
       }
     }
-    bindMain(document.querySelector('main'));
+    bindMain(conversationMain());
     if(!current){publish();return;}
     if(!stateReady)return; // no idle flicker or storage overwrite on reload
     const previous=tracker.snapshot();
@@ -752,7 +768,7 @@
         },
         live(){
           if(disposed||!stateReady||!current||color.identity(location.href)?.key!==current.key)return null;
-          const main=document.querySelector('main'),assistant=lastAssistant(main);
+          const main=conversationMain(),assistant=lastAssistant(main);
           const observed=sample(assistant);
           // Match the existing userscript's origin-scoped lock namespace.
           const leaseKey='chatgpt-auto-continue:'+location.origin+location.pathname.replace(/\/$/,'');
