@@ -1,0 +1,45 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const settings=require('../src/automation-settings.js');
+const hud=require('../src/automation-hud.js');
+async function suite(settings,hud,assert){
+  let count=0;
+  const eq=(a,b,label)=>{assert(a,b,label);count++};
+  const data={},writes=[];
+  const store=settings.createStore({async get(keys){return Object.fromEntries(keys.filter(k=>k in data).map(k=>[k,data[k]]));},async set(values){writes.push(values);Object.assign(data,values);}});
+  const initial=await store.read();
+  eq(initial.max,30,'max default');eq(initial.delay,3,'delay default');eq(initial.waitMinutes,3,'wait default');
+  eq(Object.keys(settings.events).length,14,'event parity');
+  eq(initial['desktop.iteration'],false,'iteration silent');
+  eq(initial['sound.ALL_DONE'],true,'done sound');
+  eq(initial['sound.WAITING'],false,'wait sound');
+  for(const [key,value] of [['max',0],['max',101],['delay',1.5],['waitMinutes','5'],['desktop.WAITING',1],['unknown',true],['__proto__',true]])
+    eq(settings.valid(key,value),false,'reject '+key);
+  for(const [key,value] of [['max',1],['max',100],['delay',60],['waitMinutes',1],['sound.WAITING',true]])
+    eq(settings.valid(key,value),true,'accept '+key);
+  await store.write('max',2);await store.write('sound.WAITING',true);
+  eq(Object.keys(writes[0]).length,1,'one key per write');
+  eq(Object.keys(writes[1]).length,1,'independent preference');
+  const next=await store.read();eq(next.max,2,'saved');eq(next['sound.WAITING'],true,'second saved');
+  eq(initial.max,30,'previous snapshot unchanged');
+  const run=settings.runSettings(next);
+  eq(run.alerts.WAITING[1],true,'run sound');
+  eq(Object.isFrozen(run.alerts.WAITING),true,'immutable alerts');
+  eq(Object.isFrozen(run),true,'immutable run');
+  let rejected=false;try{await store.write('max',101);}catch{rejected=true;}eq(rejected,true,'bad write rejected');
+  eq(writes.length,2,'no invalid writes');
+  data['chatSignalsAutomationV1.max']='bad';eq((await store.read()).max,30,'bad stored value defaults');
+  eq(hud.presentation({phase:'unavailable'},false).canStart,false,'not wired');
+  eq(hud.presentation({phase:'idle'},false).canStart,true,'idle');
+  eq(hud.presentation({phase:'active'},false).canStop,true,'running stop');
+  eq(hud.presentation({phase:'active'},false).canStart,false,'running start disabled');
+  eq(hud.presentation({phase:'idle'},true).canStart,false,'legacy conflict');
+  eq(hud.presentation({phase:'active'},true).canStop,true,'conflict still permits stop');
+  eq(hud.presentation({phase:'waiting',seconds:86400,source:'agent',count:2,max:30},false).detail,'Waiting for dependency — 24:00:00 (agent) — 2/30 sends','wait display');
+  eq(hud.presentation({phase:'waiting',seconds:61,source:'default'},false).detail,'Waiting for dependency — 1:01 (default)','fallback display');
+  eq(hud.presentation({phase:'waiting',seconds:-1},false).detail,'Waiting for dependency','invalid duration');
+  eq(hud.presentation({phase:'stopped',reason:'QA_REQUIRED'},false).detail,'Automation stopped: QA required','terminal reason');
+  eq(hud.presentation({phase:'unexpected'},false).canStart,false,'unknown phase fail closed');
+  return count;
+}
+test('native HUD preferences and presentation',async()=>{assert.ok(await suite(settings,hud,assert.equal)>=40);});
