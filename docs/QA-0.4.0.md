@@ -4,14 +4,14 @@
 
 Use a separate Firefox QA profile and disposable conversations only. Keep production add-ons and Script Monkey unchanged. Disable the legacy Auto-Continue HUD, old tab-signal extension, and the three corresponding convenience userscripts **in the QA profile only**. Keep Copy Entire Chat separate; it has no replacement in this candidate.
 
-Download **chat-signals-qa.zip** from the successful Synthetic browser smoke run for the candidate commit. It is the extension itself, with manifest.json at its root, not a ZIP containing another ZIP. Select it directly in Firefox. Optionally check with `unzip -t chat-signals-qa.zip`. Alternatively, from a clean checkout of that exact commit:
+Download **chat-signals-<version>-qa-<commit>.zip** from the successful Synthetic browser smoke run for the candidate commit. It is the extension itself, with manifest.json at its root, not a ZIP containing another ZIP. Select it directly in Firefox. Optionally check with `unzip -t <downloaded-filename>.zip`. Alternatively, from a clean checkout of that exact commit:
 
 ```sh
 git archive --format=zip --output=chat-signals-0.4.0.zip HEAD manifest.json dashboard.html src icons LICENSE
 unzip -t chat-signals-0.4.0.zip
 ```
 
-Open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on, select chat-signals-qa.zip directly (or manifest.json from a single extraction). Open new ChatGPT tabs after installation. No signing or permanent installation required. The package is unsigned. If the toolbar button is hidden, pin it from the Extensions menu.
+Open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on, select the downloaded versioned ZIP directly (or manifest.json from a single extraction). Open new ChatGPT tabs after installation. No signing or permanent installation required. The package is unsigned. If the toolbar button is hidden, pin it from the Extensions menu.
 
 ## Batch acceptance
 

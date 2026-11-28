@@ -19,6 +19,7 @@ jobs:
       - run: node tests/browser-smoke.mjs
       - run: node tests/extension-installed.mjs
       - name: Stage directly installable unsigned QA candidate
+        id: qa-package
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p qa-extension
@@ -30,10 +31,13 @@ jobs:
           test -f qa-extension/src/dashboard.js
           test -z "$(find qa-extension -type f -name '*.zip' -print)"
           node -e 'const fs=require("node:fs"),m=require("./qa-extension/manifest.json"); for(const p of [...m.background.scripts,m.background.service_worker,...m.content_scripts.flatMap(s=>s.js),m.action.default_popup]) if(!fs.statSync("qa-extension/"+p).isFile()) throw Error(p);'
+          version="$(node -p 'require("./qa-extension/manifest.json").version')"
+          short_sha="$(git rev-parse --short=12 HEAD)"
+          echo "name=chat-signals-${version}-qa-${short_sha}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: chat-signals-qa
+          name: ${{ steps.qa-package.outputs.name }}
           path: qa-extension/
           if-no-files-found: error
           retention-days: 30
