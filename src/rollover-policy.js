@@ -28,7 +28,7 @@
    const length=trigger==='conversation-length'&&proof.confirmedLengthNotice===true&&
       proof.stopVisible===false&&proof.freshNotice===true;
    if(!marker&&!length)return stop('not-context-limit');
-   return Object.freeze({kind:'offer',ticket,source:Object.freeze({...source}),epoch:proof.epoch,
+   return Object.freeze({kind:'offer',ticket,source:Object.freeze({chat:source.chat,kind:source.kind,scope:source.scope}),epoch:proof.epoch,
      budget:Object.freeze({max:budget.max,used:budget.used,rollovers:budget.rollovers}),
      expiresAt:now+TTL});
  }
@@ -45,7 +45,7 @@
    if(explicitHandoff!==true||emptyComposer!==true||attachmentFree!==true)return stop('handoff-not-authorized');
    // Count the bootstrap submission as a send attempt before any effect,
    // including an ambiguous or failed click. No budget reset on rollover.
-   return Object.freeze({kind:'reserved',ticket,source:offer.source,destination:Object.freeze({...destination}),
+   return Object.freeze({kind:'reserved',ticket,source:offer.source,destination:Object.freeze({chat:destination.chat,kind:destination.kind,scope:destination.scope}),
       budget:Object.freeze({max:offer.budget.max,used:offer.budget.used+1,rollovers:offer.budget.rollovers+1}),
       expiresAt:offer.expiresAt});
  }
