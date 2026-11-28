@@ -42,13 +42,40 @@ function suite(registry,publisher,metadata,eq){
 }
 test('bounded registered metadata and publisher lifecycle',()=>assert.equal(suite(registry,publisher,metadata,assert.equal),30));
 
+test('dashboard probes only registered reports and hides changed routes',async()=>{
+ const now=200000,key='a'.repeat(16),other='b'.repeat(16),documentToken='c'.repeat(32);
+ const entry=(phase,count,max,receivedAt=now)=>({receivedAt,state:metadata.project({phase,count,max},{scope:1,sequence:1,now:receivedAt})});
+ const slots={
+   1:{key,documentToken,hex:'#abcdef',automation:entry('idle',0,0)},
+   2:{key,documentToken,automation:entry('active',2,30)},
+   3:{key,documentToken,automation:entry('idle',0,0,now-120001)},
+   4:{key,documentToken,automation:entry('idle',0,0)},
+   5:{key,documentToken},
+   6:{key,documentToken,automation:entry('idle',0,0)}
+ };
+ const probes=[];
+ const rows=await registry.dashboard(slots,now,metadata,async id=>{
+   probes.push(id);if(id===6)throw Error('closed');
+   return id===4?other:key;
+ });
+ assert.deepEqual(probes,[1,2,3,4,6],'no scan of unregistered tabs');
+ assert.deepEqual(rows.map(r=>r.tabId),[2,1,3],'active first, changed/closed omitted');
+ assert.equal(rows[2].phase,'unknown');
+ assert.equal(rows[2].lease,false);
+ assert.equal(rows[0].count,2);
+ assert.equal('documentToken' in rows[0],false);
+ assert.equal('title' in rows[0],false);
+ assert.equal('url' in rows[0],false);
+ assert.equal(Object.isFrozen(rows),true);
+});
+
 // Exercise the actual background message handler and session storage, not
 // merely the pure registry. Synthetic URLs and payloads only.
 test('background accepts only registered current automation reports',async()=>{
  const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
  const listeners={},session={},local={};let url='https://chatgpt.com/c/synthetic-registry';
  const area=store=>({get(key,cb){cb({[key]:store[key]});},set(values,cb){Object.assign(store,values);cb();}});
- const chrome={storage:{session:area(session),local:area(local)},runtime:{onMessage:{addListener(fn){listeners.message=fn;}},onMessageExternal:{addListener(){}},getURL:p=>'extension:///'+p},tabs:{get(id,cb){cb({id,url,windowId:1});},onRemoved:{addListener(fn){listeners.remove=fn;}}},notifications:{onClicked:{addListener(){}}}};
+ const chrome={storage:{session:area(session),local:area(local)},runtime:{id:'synthetic-extension',onMessage:{addListener(fn){listeners.message=fn;}},onMessageExternal:{addListener(){}},getURL:p=>'extension:///'+p},tabs:{get(id,cb){cb({id,url,windowId:1});},onRemoved:{addListener(fn){listeners.remove=fn;}}},notifications:{onClicked:{addListener(){}}}};
  const context=vm.createContext({chrome,URL});
  for(const name of ['color','queue-publisher','automation-metadata','automation-registry','background'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),context);
  const color=context.ChatSignalsColor,token='a'.repeat(32),tabId=7;
@@ -63,10 +90,17 @@ test('background accepts only registered current automation reports',async()=>{
  assert.equal((await request('chat-signals-register',{automationScope:1})).automationRegistered,true);
  assert.equal((await send(wire(1,1))).saved,true,'registered');
  assert.equal(slot().automation.state.phase,'armed');
+ const list=()=>new Promise((resolve,reject)=>{
+   if(!listeners.message({type:'chat-signals-dashboard-list/v1'},{id:'synthetic-extension',url:'extension:///dashboard.html'},resolve))reject(Error('dashboard rejected'));
+ });
+ assert.equal(listeners.message({type:'chat-signals-dashboard-list/v1'},{id:'synthetic-extension',url,tab:{id:tabId,url}},()=>{}),false,'content caller denied');
+ assert.equal(listeners.message({type:'chat-signals-dashboard-list/v1'},{id:'other',url:'extension:///dashboard.html'},()=>{}),false,'wrong extension denied');
+ const dashboard=await list();assert.equal(dashboard.ok,true);assert.equal(dashboard.rows.length,1);assert.equal(dashboard.rows[0].phase,'armed');
  assert.equal((await send(wire(1,1))).saved,false,'duplicate');
  assert.equal((await send(wire(2,1))).saved,false,'unregistered scope');
  assert.equal((await send(wire(1,2),{documentToken:'b'.repeat(32)})).saved,false,'wrong document');
  const oldKey=key();url='https://chatgpt.com/c/synthetic-other';
+ assert.equal((await list()).rows.length,0,'dashboard omits changed route before registration');
  assert.equal((await send(wire(1,2),{key:oldKey})).saved,false,'browser route mismatch');
  await request('chat-signals-register',{automationScope:2});
  assert.equal(slot().automation,undefined,'new route clears report');

@@ -267,7 +267,21 @@
       });
     });
   }
+  // Dashboard endpoint is extension-page-only. Content scripts and other
+  // extension pages may not enumerate the registry through this endpoint.
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
+    if(request?.type==='chat-signals-dashboard-list/v1'){
+      if(sender?.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('dashboard.html')||
+         Object.keys(request).length!==1||!automationRegistry||!automationMetadata)return false;
+      serialize(async()=>{
+        const slots=await get(),now=Date.now();
+        const rows=await automationRegistry.dashboard(slots,now,automationMetadata,async id=>{
+          const route=await liveRoute(id),identity=route&&colors.identity('https://chatgpt.com'+route);
+          return identity?colors.hash(identity.key):null;
+        });
+        return {ok:true,rows,asOf:now};
+      }).then(reply,()=>reply({ok:false}));return true;
+    }
     const tabId=sender?.tab?.id;
     if(!Number.isInteger(tabId)||
        !/^https:\/\/chatgpt\.com\//.test(sender.url||sender.tab.url||'')||

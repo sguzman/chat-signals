@@ -33,6 +33,21 @@
    }
    return Object.freeze(rows.slice(0,LIMIT));
  }
- root.ChatSignalsAutomationRegistry=Object.freeze({LIMIT,accept,list});
+ // Explicit dashboard refresh: probe only the bounded, self-registered
+ // set. The callback supplies browser-owned identity, never page titles.
+ async function dashboard(slots,now,metadata,liveIdentity){
+   const rows=list(slots,now,metadata),result=[];
+   for(let i=0;i<rows.length;i+=8){
+     const batch=await Promise.all(rows.slice(i,i+8).map(async row=>{
+       try{return await liveIdentity(row.tabId)===row.key?row:null;}catch{return null;}
+     }));
+     result.push(...batch.filter(Boolean));
+   }
+   // Live work first, then terminal/idle, then stale. No automatic effects.
+   const rank=r=>!r.fresh?2:r.lease||r.phase==='acquiring'?0:1;
+   result.sort((a,b)=>rank(a)-rank(b)||a.tabId-b.tabId);
+   return Object.freeze(result);
+ }
+ root.ChatSignalsAutomationRegistry=Object.freeze({LIMIT,accept,list,dashboard});
  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationRegistry;
 })(globalThis);
