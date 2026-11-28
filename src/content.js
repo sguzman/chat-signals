@@ -7,6 +7,8 @@
   if(!color||!state)return;
   const owner={dispose};globalThis.__chatSignalsOwner=owner;
   const tracker=state.create();
+  // Optional integration: absent from release manifest until browser QA gates are ready.
+  let automationBridge=null;
   const eventAlerts=globalThis.ChatSignalsAlerts?.create();
   // Brief recoverable connection notices should not produce desktop alerts.
   const INTERRUPTION_GRACE_MS=5000;
@@ -135,9 +137,9 @@
     }
     return null;
   }
-  function sample(){
+  function sample(assistantScope){
     const main=document.querySelector('main');
-    const last=lastAssistant(main);
+    const last=assistantScope===undefined?lastAssistant(main):assistantScope;
     const action=last?.querySelector(ACTION);
     const notice=visibleNotice();
     return {key:current?.key||null,stop:[...document.querySelectorAll(STOP)]
@@ -309,11 +311,16 @@
     titleWriteCount++;
     document.title=desired;
   }
-  function publish(){
+  function publish(automationSample=null){
     // A visibility event can precede registration. Do not briefly overwrite
     // the previous title with the reset-to-idle placeholder.
     if(current&&!stateReady)return;
     const r=tracker.snapshot();
+    if(automationBridge){
+      try{automationBridge.publish({route:current?.key||null,document:documentToken+':'+routeNonce,
+        state:r,ready:stateReady,restoredEpoch:queueRestoredEpoch},automationSample);}
+      catch{/* automation cannot disrupt observation */}
+    }
     if(r.changed!==previousState){
       previousState=r.changed;
       const root=document.documentElement;
@@ -582,9 +589,10 @@
     if(!current){publish();return;}
     if(!stateReady)return; // no idle flicker or storage overwrite on reload
     const previous=tracker.snapshot();
-    tracker.observe(sample());
+    const observed=sample();
+    tracker.observe(observed);
     emitEvent(previous,tracker.snapshot());
-    publish();
+    publish(observed);
   }
   function schedule(){
     if(queued)return;
@@ -649,6 +657,8 @@
   function onVisible(){if(!document.hidden){tracker.viewed();publish();}schedule();}
   function dispose(){
     disposed=true;
+    try{automationBridge?.dispose();}catch{/* observation still disposes */}
+    automationBridge=null;
     cancelInterruptionGrace();
     observer?.disconnect();observer=null;
     faviconObserver?.disconnect();faviconObserver=null;
@@ -672,7 +682,33 @@
     restoreFavicons();
     if(globalThis.__chatSignalsOwner===owner)delete globalThis.__chatSignalsOwner;
   }
+  function initializeAutomation(){
+    const modules={Observer:globalThis.ChatSignalsAutomationObserver,DOM:globalThis.ChatSignalsAutomationDOM,
+      Controller:globalThis.ChatSignalsAutomationController,Core:globalThis.ChatSignalsAutomationCore,
+      Runtime:globalThis.ChatSignalsAutomationRuntime,HUD:globalThis.ChatSignalsAutomationHUD,
+      Settings:globalThis.ChatSignalsAutomationSettings};
+    const bridge=globalThis.ChatSignalsAutomationBridge;
+    if(!bridge||Object.values(modules).some(x=>!x))return;
+    const storage=globalThis.browser?.storage?.local||globalThis.chrome?.storage?.local;
+    if(!storage)return;
+    try{
+      automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
+        live(){
+          if(disposed||!stateReady||!current||color.identity(location.href)?.key!==current.key)return null;
+          const main=document.querySelector('main'),assistant=lastAssistant(main);
+          const observed=sample(assistant);
+          // Match the existing userscript's origin-scoped lock namespace.
+          const leaseKey='chatgpt-auto-continue:'+location.origin+location.pathname.replace(/\/$/,'');
+          return {route:current.key,document:documentToken+':'+routeNonce,leaseKey,main,assistant,
+            assistantToken:observed.assistantToken,actionToken:observed.actionToken,
+            stop:observed.stop,notice:Boolean(observed.noticeKind)};
+        }
+      }});
+      void automationBridge.mount();
+    }catch{automationBridge=null;}
+  }
   watchFavicons();
+  initializeAutomation();
   globalThis.chrome?.runtime?.onMessage?.addListener?.(onQueueSync);
   document.addEventListener('submit',onSubmit,true);
   document.addEventListener('keydown',onKeydown,true);
