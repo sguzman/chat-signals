@@ -38,7 +38,7 @@ const html=`<!doctype html><html><head><title>Synthetic automation</title></head
 </section>
 <form><div id="prompt-textarea" contenteditable="true" style="min-height:36px;border:1px solid gray"><p><br></p></div><button type="button" data-testid="send-button" disabled>Send</button></form>
 </main><script>
-window.syntheticSends=[];
+window.syntheticSends=[];window.syntheticPreFooterPhase=[];
 const shell=location.pathname==='/g/g-p-shellqa/project';
 const transitional=new URL(location.href).searchParams.get('model')==='transient';
 const mismatched=new URL(location.href).searchParams.get('model')==='mismatch';
@@ -80,7 +80,8 @@ send.addEventListener('click',()=>{
    assistant.removeAttribute('data-message-author-role');assistant.removeAttribute('data-message-id');
    user.dataset.contentSearchUnitKey='synthetic-pair-'+n+':user';
    assistant.dataset.contentSearchUnitKey='synthetic-pair-'+n+':assistant';
-   pair.append(user,assistant);turns.append(pair);u.remove();a.remove();
+   const userCopy=document.createElement('button');userCopy.type='button';userCopy.setAttribute('aria-label','Copy');userCopy.textContent='User copy';
+   pair.append(user,userCopy,assistant);turns.append(pair);u.remove();a.remove();
    assistant.querySelector('.markdown').setAttribute('data-dil-response','');
  }
  const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop';document.querySelector('form').append(stop);
@@ -96,7 +97,13 @@ send.addEventListener('click',()=>{
    }
    const activeAssistant=dualMain?turns.querySelector('[data-content-search-unit-key="synthetic-pair-'+n+':assistant"]'):a;
    activeAssistant.querySelector('.markdown').innerHTML='<p>'+ (location.pathname.includes('synthetic-handoff')?'[[CONTEXT_LIMIT]]':n===1?'[[CONTINUE]]':'[[ALL_DONE]]') +'</p>';
-   const copy=document.createElement('button');copy.type='button';copy.setAttribute('aria-label','Copy');copy.textContent='Copy';activeAssistant.append(copy);stop.remove();
+   const copy=document.createElement('button');copy.type='button';copy.setAttribute('aria-label','Copy');copy.textContent='Copy';
+   if(dualMain){
+     stop.remove();
+     // A preceding user Copy must not finish the assistant's epoch while
+     // its own trailing footer is absent, even when Stop has disappeared.
+     setTimeout(()=>{window.syntheticPreFooterPhase.push(document.documentElement.dataset.chatSignalsState);activeAssistant.closest('[data-turn-key]').append(copy);},700);
+   }else{activeAssistant.append(copy);stop.remove();}
  },1500);
 });
 </script></body></html>`;
@@ -370,6 +377,7 @@ try{
    await waitFor(fresh,async()=> (await fresh.page.evaluate(()=>window.syntheticSends.length))===2,'new chat continuation');
    await waitFor(fresh,async()=> (await status(fresh)).includes('Project completed'),'new chat terminal');
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic first prompt','continue']);
+   if(landingURL===dualMainRoute){const phases=await fresh.page.evaluate(()=>window.syntheticPreFooterPhase);assert.equal(phases.length,2);assert.ok(phases.every(p=>p&&p!=='finished'),'user Copy cannot finish either epoch before assistant footer');}
    await fresh.page.close();
  }
  console.log('PASS: root and project empty chat, intermediate unassigned route, dual-main role-qualified shell, manual first send, assigned conversation lock and single continuation');

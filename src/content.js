@@ -152,10 +152,29 @@
     }
     return null;
   }
+  function terminalAction(last){
+    if(!last)return null;
+    const inside=last.querySelector(ACTION);
+    if(inside)return inside;
+    // A role-qualified assistant shell may be followed by its terminal
+    // footer in the same shared turn. Do not accept a user Copy, a prior
+    // turn's Copy, or an ambiguous set of external controls.
+    if(!last.matches(SHELL_ASSISTANT))return null;
+    const turn=last.closest(TURN);
+    if(!turn||turn.querySelectorAll(SHELL_ASSISTANT).length!==1||
+       turn.querySelectorAll(SHELL_USER).length!==1)return null;
+    const user=turn.querySelector(SHELL_USER);
+    if(user.contains(last)||last.contains(user)||!(user.compareDocumentPosition(last)&4))return null;
+    const candidates=[...turn.querySelectorAll(ACTION)].filter(button=>
+      button.closest(TURN)===turn&&!button.closest(SHELL_USER+','+SHELL_ASSISTANT)&&
+      !button.closest('[data-response-body],[data-dil-response],.markdown,.prose')&&
+      !button.contains(last)&&(last.compareDocumentPosition(button)&4));
+    return candidates.length===1?candidates[0]:null;
+  }
   function sample(assistantScope){
     const main=conversationMain();
     const last=assistantScope===undefined?lastAssistant(main):assistantScope;
-    const action=last?.querySelector(ACTION);
+    const action=terminalAction(last);
     const notice=visibleNotice();
     return {key:current?.key||null,stop:[...document.querySelectorAll(STOP)]
       .slice(0,4).some(present),assistantToken:token(last),
