@@ -15,6 +15,8 @@ const names=['core','settings','hud','observer','controller','dom','runtime','br
 const route='https://chatgpt.com/c/synthetic-automation-installed';
 const newRoute='https://chatgpt.com/';
 const newAssigned='https://chatgpt.com/c/synthetic-first-chat';
+const paramRoute='https://chatgpt.com/?model=synthetic';
+const paramAssigned='https://chatgpt.com/c/synthetic-first-chat?model=synthetic#view';
 const shellRoute='https://chatgpt.com/g/g-p-shellqa/project';
 const shellAssigned='https://chatgpt.com/g/g-p-shellqa/c/synthetic-first-chat';
 const newProject='https://chatgpt.com/g/g-p-freshqa/project';
@@ -34,14 +36,17 @@ const html=`<!doctype html><html><head><title>Synthetic automation</title></head
 window.syntheticSends=[];
 const shell=location.pathname==='/g/g-p-shellqa/project';
 if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'||shell)document.querySelector('#turns').replaceChildren();
-const editor=document.querySelector('#prompt-textarea'),send=document.querySelector('[data-testid="send-button"]'),turns=document.querySelector('#turns');
-editor.addEventListener('input',()=>{send.disabled=!editor.textContent.trim();});
+let editor=document.querySelector('#prompt-textarea');
+const send=document.querySelector('[data-testid="send-button"]'),turns=document.querySelector('#turns');
+const bindEditor=()=>editor.addEventListener('input',()=>{send.disabled=!editor.textContent.trim();});
+bindEditor();
+window.syntheticRemount=()=>{const next=editor.cloneNode(true);editor.replaceWith(next);editor=next;bindEditor();};
 send.addEventListener('click',()=>{
  const text=editor.textContent.trim();if(!text||send.disabled)return;
  window.syntheticSends.push(text);
  if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'){
    const destination=location.pathname==='/'?'/c/synthetic-first-chat':'/g/g-p-freshqa/c/synthetic-first-chat';
-   history.pushState({},'',destination);window.dispatchEvent(new PopStateEvent('popstate'));
+   history.pushState({},'',destination+(location.search?'?model=synthetic#view':''));window.dispatchEvent(new PopStateEvent('popstate'));
  }
  const n=window.syntheticSends.length;
  if(shell&&n===1)setTimeout(()=>history.pushState({},'', '/g/g-p-shellqa/c/synthetic-first-chat'),700);
@@ -84,7 +89,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
- await context.route(/^https?:\/\//,r=>[route,newRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route(/^https?:\/\//,r=>[route,newRoute,paramRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -326,11 +331,12 @@ try{
  console.log('PASS: installed strict length notice offers guidance, ambiguous and mixed notices do not, no rollover send');
  // Fresh unassigned chat: arm before first manual Send, then assign a
  // conversation in the same document. No first prompt is automated.
- for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned],[shellRoute,shellAssigned]]){
+ for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned],[shellRoute,shellAssigned],[paramRoute,paramAssigned]]){
    const fresh=await visit(landingURL);
    await press(fresh,'Start');
    await waitFor(fresh,async()=> (await status(fresh)).includes('first message in this new chat'),'new chat armed');
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),[]);
+   if(landingURL===paramRoute)await fresh.page.evaluate(()=>{window.syntheticRemount();history.replaceState({},'', '/?model=synthetic&view=qa');});
    await fresh.page.locator('#prompt-textarea').fill('synthetic first prompt');
    await fresh.page.locator('[data-testid="send-button"]').click();
    await waitFor(fresh,async()=>fresh.page.url()===assignedURL,'first conversation assigned');

@@ -19,6 +19,10 @@
   });
   // Fixed diagnostics; never expose exception messages or page content.
   const recovery=Object.freeze({
+    'new-chat-route':['Unsupported new-chat route','The current page is not a recognized regular or project new-chat landing. No automatic submission occurred.'],
+    'new-chat-composer':['New-chat composer not ready','The current page has no unique recognized empty-chat composer. No automatic submission occurred.'],
+    'new-chat-submit-unseen':['First Send gesture not recognized','A conversation appeared without a recognized manual Send gesture. No automatic submission occurred.'],
+    'new-chat-route-changed':['New-chat route did not match','The new route did not match the armed landing scope. No automatic submission occurred.'],
     'new-chat-unsafe':['New chat could not be verified','Open an empty chat, arm it, and manually send the first prompt. No automatic submission occurred.'],
     'new-chat-timeout':['New chat assignment timed out','The assigned chat route was not observed. Check the conversation before starting again.'],
     'new-chat-evidence-timeout':['First reply ownership could not be verified','The chat route was assigned, but the first submission could not be tied to a recognized user turn. No automatic send.'],

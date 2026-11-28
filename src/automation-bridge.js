@@ -27,13 +27,21 @@
        if(newChat)probeNewChat();
      },250);
    }
+   // Local startup identity follows the assigned route, not display
+   // parameters. Do not change strict rollover navigation URL validation.
+   function startupURL(href){
+     let u;try{u=new URL(href);}catch{return null;}
+     if(u.origin!=='https://chatgpt.com'||u.username||u.password||
+       u.searchParams.has('temporary-chat'))return null;
+     return u.origin+(u.pathname.replace(/\/$/,'')||'/');
+   }
    function landingScope(){
      const colors=root.ChatSignalsColor,nav=root.ChatSignalsRolloverNavigation;
      if(!colors||!nav)return null;
-     const href=win.location.href;let u;try{u=new URL(href);}catch{return null;}
-     if(u.origin!=='https://chatgpt.com'||u.search||u.hash||colors.identity(href))return null;
+     const href=startupURL(win.location.href);if(!href||colors.identity(href))return null;
+     const u=new URL(href);
      if(u.pathname==='/')return {kind:'chat',scope:null};
-     const m=/^\/g\/([a-zA-Z0-9_-]{6,128})(?:\/project)?\/?$/.exec(u.pathname);
+     const m=/^\/g\/([a-zA-Z0-9_-]{6,128})(?:\/project)?$/.exec(u.pathname);
      if(!m||!m[1].startsWith('g-'))return null;
      const kind=m[1].startsWith('g-p-')?'project':'gpt';
      const scope={kind,scope:colors.hash(kind+':'+m[1])};
@@ -48,14 +56,20 @@
    }
    function armNewChat(prefs){
      const scope=landingScope(),c=newChatComposer();
-     if(!scope||!c||legacy()||!connected()){metadataView={phase:'stopped',reason:'new-chat-unsafe'};show();return false;}
-     newChat={scope,href:win.location.href,prefs,stage:'armed',editor:c.editor};
+     if(!scope||!c||legacy()||!connected()){
+       metadataView={phase:'stopped',reason:!scope?'new-chat-route':!c?'new-chat-composer':'new-chat-unsafe'};show();return false;
+     }
+     newChat={scope,href:startupURL(win.location.href),prefs,stage:'armed'};
      metadataView={phase:'armed',count:0,max:prefs.max,newChat:true};newChatDeadline(600000);show();return true;
    }
    function newChatSubmit(event){
-     if(!newChat||newChat.stage!=='armed'||event?.isTrusted!==true||win.location.href!==newChat.href)return false;
+     if(!newChat||newChat.stage!=='armed'||event?.isTrusted!==true||startupURL(win.location.href)!==newChat.href||legacy())return false;
+     if(event.type==='keydown'&&(event.key!=='Enter'||event.shiftKey||event.altKey||event.metaKey||event.ctrlKey||event.isComposing||event.repeat||event.defaultPrevented))return false;
+     // The live unique composer may legitimately be remounted between
+     // Start and the user's first Send. Revalidate the current one, not
+     // the old element; this is only evidence of manual intent.
      const c=newChatComposer();
-     if(!c||c.editor!==newChat.editor||!c.enabledSend||!c.send)return false;
+     if(!c||!c.enabledSend||!c.send)return false;
      const target=event.target;
      const owns=event.type==='click'?target?.closest?.('button')===c.send:
        event.type==='keydown'?target===c.editor||c.editor.contains(target):
@@ -66,7 +80,8 @@
    }
    function promoteNewChat(url){
      if(!newChat||newChat.stage!=='submitted'||legacy())return false;
-     const scope=root.ChatSignalsRolloverEvidence?.scopeFromURL(url,root.ChatSignalsColor);
+     const normalized=startupURL(url);
+     const scope=normalized&&root.ChatSignalsRolloverEvidence?.scopeFromURL(normalized,root.ChatSignalsColor);
      if(!scope||scope.kind!==newChat.scope.kind||scope.scope!==newChat.scope.scope)return false;
      newChat.stage='assigned';newChat.target=root.ChatSignalsColor.identity(url)?.key;newChatDeadline(30000);
      metadataView={phase:'armed',count:0,max:newChat.prefs.max,newChat:true,newChatAssigned:true};show();return true;
@@ -91,7 +106,7 @@
    }
    function publish(input,observed){
      if(disposed)return;
-     if(newChat&&newChat.stage!=='assigned'&&win.location.href!==newChat.href&&!root.ChatSignalsColor?.identity(win.location.href))cancelNewChat('identity-changed');
+     if(newChat&&newChat.stage!=='assigned'&&startupURL(win.location.href)!==newChat.href&&!root.ChatSignalsColor?.identity(win.location.href))cancelNewChat('new-chat-route-changed');
      const previous=latest;
      latest=projection.read(input);
      if(!latest||!latest.freshTerminal)witness=null;
@@ -249,8 +264,13 @@
      clearReview();
      clearHandoff('route-changed');noticeProjection?.clear();
      if(promoteNewChat(url))return true;
+     // Reconciliation of a previously assigned page onto the landing
+     // itself is not a reason to discard a freshly armed landing.
+     if(newChat&&newChat.stage==='armed'&&startupURL(url)===newChat.href)return false;
      noticeOptIn=false;
-     if(cancelNewChat('identity-changed'))return false;
+     if(newChat){
+       cancelNewChat(newChat.stage==='armed'?'new-chat-submit-unseen':'new-chat-route-changed');return false;
+     }
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
      metadataView={phase:'idle'};show();refreshMetadata();return false;
    }
@@ -301,6 +321,9 @@
      if(path.some(n=>n?.id==='chat-signals-automation-hud'))return;
      attachmentRevision++;
      if(newChat){
+       // Window capture sees the trusted gesture before the site's
+       // document/bubble listeners can replace the editor or change URL.
+       if(['click','keydown','submit'].includes(e.type)&&newChatSubmit(e))return;
        if(path.some(n=>n?.matches?.('a[href]'))||newChat.stage!=='armed'&&e.type==='pointerdown'&&e.target?.closest?.('form'))cancelNewChat('manual-interference');
      }
      if(handoff)clearHandoff('manual-interference');
@@ -313,7 +336,7 @@
      const form=e.target?.closest?.('form');
      if(key||form?.querySelector?.('#prompt-textarea,[data-testid="prompt-textarea"],[data-composer-markdown]'))runtime.manual();
    }
-   const events=['keydown','pointerdown','beforeinput','input','paste','drop','change','submit'];
+   const events=['keydown','pointerdown','beforeinput','input','paste','drop','change','submit','click'];
    function pause(){
      attachmentRevision++;cancelNewChat();
      if(disposed||!runtime)return false;
@@ -348,7 +371,7 @@
            return {main:live.main,editor:c.editor,route:live.route,document:live.document,revision:attachmentRevision};
          };
          return root.ChatSignalsQoLAttachment?.attach({doc,win,readContext})||'unavailable';
-       },onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return root.ChatSignalsColor?.identity(win.location.href)?runtime.start(prefs):armNewChat(prefs);},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
+       },onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();return root.ChatSignalsColor?.identity(win.location.href)?runtime.start(prefs):armNewChat(prefs);},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}

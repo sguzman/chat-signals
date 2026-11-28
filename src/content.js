@@ -613,7 +613,8 @@
     job=setTimeout(()=>{lastProbe=performance.now();reconcile();},delay);
   }
   function noteSubmit(event){
-    if(!current){automationBridge?.newChatSubmit?.(event);return;}
+    if(automationBridge?.newChatSubmit?.(event))return;
+    if(!current)return;
     const now=performance.now();
     if(now-lastIntentAt<350)return;
     lastIntentAt=now;
@@ -731,6 +732,12 @@
       }
       automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
         resample:schedule,
+        syncRoute(){
+          if(color.identity(location.href)?.key!==current?.key){
+            if(job)clearTimeout(job);
+            reconcile();
+          }
+        },
         openHandoff:request=>handoffMessage('chat-signals-handoff-open/v1',request),
         cancelHandoff:()=>handoffMessage('chat-signals-handoff-cancel/v1'),
         claimHandoff:request=>handoffMessage('chat-signals-handoff-claim/v1',request),
