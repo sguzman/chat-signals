@@ -10,7 +10,7 @@ async function suite(runtime,controller,core,eq){
     let now=0,id=0,jobs=new Map(),clicks=0,inserts=0,releases=0,legacy=false,enabled=true,notice=false,editor={},send={},draft='',view;
     let state={route,document,epoch:1,revision:1,phase:'finished',reason:'restored-finished-unverified',historical:true,freshTerminal:false,seenActivity:false,user:'u1',assistant:'a1',afterUser:true,confidence:'inferred'};
     let marker=opts.marker||'[[CONTINUE]]';
-    const emitted=[];
+    const emitted=[],offers=[];
     const c=controller.create(core);
     let lockCallback=null;
     const locks={request(key,options,fn){
@@ -22,7 +22,7 @@ async function suite(runtime,controller,core,eq){
       blocks:()=>[...(opts.milestone?[{kind:'candidate',text:'[[MILESTONE]]'}]:[]),{kind:'candidate',text:marker}],composer:({expectedEditor})=>({unique:true,empty:draft==='',attachmentFree:true,manualInterference:false,stopVisible:false,legacyHUD:legacy,
         editor,send,sameEditor:expectedEditor===editor,exactText:draft==='continue',enabledSend:enabled&&draft==='continue'}),
       insert:(e,t)=>{inserts++;draft=t;return !opts.insertFails},click:()=>{clicks++;if(opts.clickFails)throw Error('synthetic');return true;},
-      legacy:()=>legacy,update:v=>{view=v},alert:(kind)=>{emitted.push(kind);if(opts.alertFails)throw Error('synthetic alert failure');},clock:()=>now,
+      legacy:()=>legacy,update:v=>{view=v},onContextLimit:(e,v)=>offers.push({e,v}),alert:(kind)=>{emitted.push(kind);if(opts.alertFails)throw Error('synthetic alert failure');},clock:()=>now,
       schedule:(fn,ms)=>{jobs.set(++id,{fn,at:now+ms});return id},cancel:i=>jobs.delete(i)});
     function advance(to){
       let limit=200;
@@ -35,7 +35,7 @@ async function suite(runtime,controller,core,eq){
     }
     function live(){state={...state,epoch:2,revision:2,phase:'generating',historical:false,seenActivity:true,reason:'stop-visible',confidence:'observed',user:'u2',assistant:'a2'};r.wake();advance(now);}
     function finish(){state={...state,revision:3,phase:'finished',freshTerminal:true,reason:'fresh-assistant-terminal-action',confidence:'inferred'};r.wake();advance(now);}
-    return {r,advance,live,finish,emitted,counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
+    return {r,advance,live,finish,emitted,offers,counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
       legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
       lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}}};
   }
@@ -63,6 +63,11 @@ async function suite(runtime,controller,core,eq){
   check(waiting.emitted.join(','),'WAITING','waiting alert');waiting.advance(4000);check(waiting.emitted.length,1,'no waiting alert replay');
   const brokenAlert=fixture({alertFails:true});brokenAlert.r.start({});brokenAlert.live();brokenAlert.finish();brokenAlert.advance(4250);
   check(brokenAlert.counts().clicks,1,'alert failure isolated from automation');
+  for(const [marker,enabled,expected] of [['[[CONTEXT_LIMIT]]',true,1],['[[CONTEXT_LIMIT]]',false,0],['[[ALL_DONE]]',true,0],['[[QA_REQUIRED]]',true,0]]){
+    const f=fixture({marker});f.r.start({rolloverOffer:enabled});f.live();f.finish();f.advance(1000);
+    check(f.offers.length,expected,'context offer '+marker+' '+enabled);check(f.counts().clicks,0,'terminal no send');
+    f.advance(3000);check(f.offers.length,expected,'one-shot offer');
+  }
   return n;
 }
 test('runtime lease, timer and effect sequencing',async()=>{assert.ok(await suite(runtime,controller,core,assert.equal)>=40);});

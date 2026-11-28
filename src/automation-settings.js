@@ -24,6 +24,7 @@
   for(const [key,[,desktop,sound]] of Object.entries(events)){
     defaults['desktop.'+key]=desktop;defaults['sound.'+key]=sound;
   }
+  defaults.rolloverOffer=false;
   Object.freeze(defaults);
   const known=key=>Object.prototype.hasOwnProperty.call(defaults,key);
   function valid(key,value){
@@ -41,7 +42,7 @@
   function runSettings(raw){
     const v=normalize(raw),alerts={};
     for(const key of Object.keys(events))alerts[key]=Object.freeze([v['desktop.'+key],v['sound.'+key]]);
-    return Object.freeze({max:v.max,delay:v.delay,waitMinutes:v.waitMinutes,alerts:Object.freeze(alerts)});
+    return Object.freeze({max:v.max,delay:v.delay,waitMinutes:v.waitMinutes,rolloverOffer:v.rolloverOffer,alerts:Object.freeze(alerts)});
   }
   // One storage key per preference prevents concurrent tabs editing unrelated
   // settings from overwriting each other. Never persist run or chat data.

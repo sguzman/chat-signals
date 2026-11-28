@@ -32,6 +32,7 @@
     const reason=snapshot?.reason;
     if(!blocked&&phase==='stopped'&&Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
       detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
+    if(!blocked&&phase==='stopped'&&reason==='CONTEXT_LIMIT'&&snapshot.handoff===true)detail+=' — handoff available';
     return Object.freeze({detail,canStart:!blocked&&!active&&phase!=='unavailable',canStop:active,active});
   }
   // Mount is explicit. No content script invokes this until the engine exists.
@@ -55,6 +56,7 @@
     toggle.setAttribute('aria-label','Automation settings');
     const status=add(section,'div');status.id='status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
+    const handoff=add(section,'small');handoff.hidden=true;
     const panel=add(section,'div');panel.id='settings';panel.hidden=true;
     toggle.setAttribute('aria-expanded','false');
     const inputs=new Map();
@@ -62,6 +64,8 @@
       if(disposed)return;
       const view=presentation(current,Boolean(doc.getElementById(LEGACY)));
       if(status.textContent!==view.detail)status.textContent=view.detail;
+      handoff.hidden=!(current.phase==='stopped'&&current.handoff===true&&!doc.getElementById(LEGACY));
+      handoff.textContent=handoff.hidden?'':'Use a bounded project checkpoint in a new chat in the same project. Keep this chat. Remaining automatic sends: '+current.remaining+'. No automatic transfer yet.';
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
       stop.disabled=!view.canStop||typeof onStop!=='function';
       for(const input of inputs.values())input.disabled=!loaded||busy;
@@ -87,6 +91,10 @@
       inputs.set(key,input);
       input.addEventListener('change',e=>{if(e.isTrusted)save(key,input.valueAsNumber);});
     }
+    const handoffLabel=add(panel,'label','Offer context handoff (manual)');
+    const handoffToggle=add(handoffLabel,'input');handoffToggle.type='checkbox';
+    inputs.set('rolloverOffer',handoffToggle);
+    handoffToggle.addEventListener('change',e=>{if(e.isTrusted)save('rolloverOffer',handoffToggle.checked);});
     const table=add(panel,'table'),head=add(add(table,'thead'),'tr');
     for(const label of ['Event','Desktop','Sound'])add(head,'th',label);
     const tbody=add(table,'tbody');

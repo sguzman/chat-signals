@@ -8,6 +8,9 @@ async function suite(settings,hud,assert){
   const data={},writes=[];
   const store=settings.createStore({async get(keys){return Object.fromEntries(keys.filter(k=>k in data).map(k=>[k,data[k]]));},async set(values){writes.push(values);Object.assign(data,values);}});
   const initial=await store.read();
+  eq(initial.rolloverOffer,false,'handoff disabled by default');
+  eq(settings.runSettings({rolloverOffer:true}).rolloverOffer,true,'explicit handoff preference');
+  eq(settings.runSettings({rolloverOffer:'true'}).rolloverOffer,false,'invalid preference rejected');
   eq(initial.max,30,'max default');eq(initial.delay,3,'delay default');eq(initial.waitMinutes,3,'wait default');
   eq(Object.keys(settings.events).length,14,'event parity');
   eq(initial['desktop.iteration'],false,'iteration silent');
@@ -39,6 +42,7 @@ async function suite(settings,hud,assert){
   eq(hud.presentation({phase:'waiting',seconds:61,source:'default'},false).detail,'Waiting for dependency — 1:01 (default)','fallback display');
   eq(hud.presentation({phase:'waiting',seconds:-1},false).detail,'Waiting for dependency','invalid duration');
   eq(hud.presentation({phase:'stopped',reason:'QA_REQUIRED'},false).detail,'Automation stopped: QA required','terminal reason');
+  eq(hud.presentation({phase:'stopped',reason:'CONTEXT_LIMIT',handoff:true},false).detail,'Automation stopped: Context handoff required — handoff available','opt-in handoff presentation');
   eq(hud.presentation({phase:'unexpected'},false).canStart,false,'unknown phase fail closed');
   return count;
 }

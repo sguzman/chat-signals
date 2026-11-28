@@ -4,7 +4,7 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'};
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -21,7 +21,37 @@
         previous.revision!==latest.revision)runtime?.wake();
    }
    function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
+   function show(){
+     const offered=handoff?.snapshot()?.phase==='offered';
+     hud?.update({...metadataView,handoff:offered,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
+   }
+   function clearHandoff(reason='cancelled'){
+     if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
+     handoff?.stop(reason);handoff=null;
+     if(!disposed)show();
+   }
+   function offerHandoff(e,v){
+     clearHandoff();
+     const policy=root.ChatSignalsRolloverPolicy,transaction=root.ChatSignalsRolloverTransaction,scope=root.ChatSignalsRolloverEvidence;
+     if(!policy||!transaction||!scope||!connected()||legacy())return;
+     const live=read();
+     if(!live||live.notice||live.stopVisible||live.evidence.freshTerminal!==true||
+       live.evidence.route!==e.route||live.evidence.document!==e.document||live.evidence.epoch!==e.epoch||
+       live.evidence.assistant!==e.assistant||live.evidence.user!==e.user)return;
+     const parsed=Core.parseReply(DOM.classifyBlocks(live.body,el=>win.getComputedStyle(el)));
+     if(parsed.kind!=='marker'||parsed.status!=='CONTEXT_LIMIT')return;
+     const source=scope.scopeFromURL(win.location.href,root.ChatSignalsColor);
+     if(!source)return;
+     const tx=transaction.create({policy,ticketFactory:()=>win.crypto.randomUUID().replace(/-/g,'')});
+     const offered=tx.begin({optIn:true,trigger:'CONTEXT_LIMIT',source,budget:{max:v.max,used:v.count,rollovers:0},
+       proof:{current:true,historical:false,manualInterference:false,otherBlockingNotice:false,epoch:e.epoch,
+       freshTerminal:true,exactFinalMarker:true,stopVisible:false}});
+     if(!offered)return;
+     handoff=tx;
+     handoffTimer=win.setTimeout(()=>{clearHandoff('expired');},policy.TTL);
+   }
    function routeChanged(){
+     clearHandoff('route-changed');
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
      metadataView={phase:'idle'};refreshMetadata();
    }
@@ -70,6 +100,7 @@
      if(!runtime||effect||!e.isTrusted)return;
      const path=e.composedPath();
      if(path.some(n=>n?.id==='chat-signals-automation-hud'))return;
+     if(handoff)clearHandoff('manual-interference');
      const key=e.type==='keydown';
      if(key&&['Shift','Control','Meta','Alt','Tab','Escape'].includes(e.key))return;
      const form=e.target?.closest?.('form');
@@ -84,11 +115,11 @@
        const store=Settings.createStore(storage);
        runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,click,
-         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;metadataView=v;hud?.update(v);refreshMetadata();},
+         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onStart:prefs=>{void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>runtime.stop()});
+       hud=await HUD.mount({document:doc,store,onStart:prefs=>{clearHandoff();void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
@@ -96,7 +127,7 @@
    }
    function dispose(){
      if(disposed)return;
-     disposed=true;runtime?.dispose();hud?.dispose();
+     disposed=true;clearHandoff('disposed');runtime?.dispose();hud?.dispose();
      for(const name of events)win.removeEventListener(name,gesture,true);
      projection.reset();latest=null;witness=null;
    }

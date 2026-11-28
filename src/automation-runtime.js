@@ -3,7 +3,7 @@
   'use strict';
   const active=new Set(['armed','active','settling','delay','waiting','inserting','sent']);
   const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
-  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,alert,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
+  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,alert,onContextLimit,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
     let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null;
     const view=()=>controller.snapshot();
     function render(){
@@ -65,6 +65,9 @@
           controller.plan(s.evidence,blocks(s.body),now);
           v=view();
           if(v.phase!=='settling'&&v.milestone)emit('milestone');
+          if(v.phase==='stopped'&&v.reason==='CONTEXT_LIMIT'&&prefs?.rolloverOffer===true){
+            try{onContextLimit?.(s.evidence,v);}catch{/* terminal stop remains mandatory */}
+          }
           if(finishIfStopped())return;
           if(v.phase==='delay')emit('iteration');
           if(v.phase==='waiting')emit('WAITING');

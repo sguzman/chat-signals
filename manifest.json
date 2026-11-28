@@ -39,6 +39,9 @@
         "src/automation-alerts.js",
         "src/automation-metadata.js",
         "src/automation-publisher.js",
+        "src/rollover-policy.js",
+        "src/rollover-transaction.js",
+        "src/rollover-evidence.js",
         "src/content.js"
       ],
       "run_at": "document_idle",
