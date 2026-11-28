@@ -579,13 +579,18 @@
     if(next?.key!==current?.key){
       cancelInterruptionGrace();
       automationRegisteredScope=0;
-      try{automationBridge?.routeChanged?.();}catch{/* observation remains independent */}
+      let bootstrap=false;
+      try{bootstrap=automationBridge?.routeChanged?.(location.href)===true;}catch{/* observation remains independent */}
       current=next;currentHex=null;
       eventAlerts?.reset(next?.key||null);
       previousState=-1;lastSavedState=-1;lastQueuePublished=-1;
       queueRestoredEpoch=null;
-      stateReady=!next;
+      stateReady=bootstrap||!next;
       tracker.reset(next?.key||null);
+      if(bootstrap&&next){
+        const baseline={key:next.key,assistantToken:null,actionToken:null,noticeToken:null};
+        tracker.intent(baseline);publish(baseline);
+      }
       if(!next){++routeNonce;paintIdentity();}
       else allocate();
     }
@@ -604,8 +609,8 @@
     const now=performance.now(),delay=Math.max(0,250-(now-lastProbe));
     job=setTimeout(()=>{lastProbe=performance.now();reconcile();},delay);
   }
-  function noteSubmit(){
-    if(!current)return;
+  function noteSubmit(event){
+    if(!current){automationBridge?.newChatSubmit?.(event);return;}
     const now=performance.now();
     if(now-lastIntentAt<350)return;
     lastIntentAt=now;
@@ -626,17 +631,17 @@
   function onSubmit(event){
     // Recognize composer submission without reading private draft text.
     const form=event.target;
-    if(form?.matches?.('form')&&form.querySelector(EDITOR))noteSubmit();
+    if(form?.matches?.('form')&&form.querySelector(EDITOR))noteSubmit(event);
   }
   function onKeydown(event){
     if(event.key!=='Enter'||event.shiftKey||event.altKey||event.metaKey||
        event.isComposing||event.repeat||event.defaultPrevented)return;
-    if(event.target?.closest?.(EDITOR))noteSubmit();
+    if(event.target?.closest?.(EDITOR))noteSubmit(event);
   }
   function onClick(event){
     if(event.target?.closest?.(STOP)){tracker.cancel();publish();}
     const button=event.target?.closest?.(SEND);
-    if(button&&!button.matches(':disabled,[aria-disabled="true"]'))noteSubmit();
+    if(button&&!button.matches(':disabled,[aria-disabled="true"]'))noteSubmit(event);
     // Route changes occur in React without always firing popstate.
     schedule();
     if(clickSettleJob)clearTimeout(clickSettleJob);

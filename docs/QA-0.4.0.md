@@ -61,3 +61,5 @@ Use neutral checkpoints such as `Synthetic QA project: next step is verify the d
 - No new permissions, no production install, no automated retirement of legacy scripts.
 
 Acceptance is not complete until the human QA results are recorded and outstanding rollover/export scope is resolved. Do not publish a signed release based on synthetic tests alone.
+
+**Required retest N1:** Open a completely new, unassigned chat, click Start before sending anything, verify Armed, manually send A2 prompt, verify exactly one automatic continue after assignment and final stop. No automatic first prompt. Repeat with Stop before first Send and reload before assignment; no automation afterward. New chat startup is a release blocker until verified.

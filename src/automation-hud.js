@@ -19,6 +19,9 @@
   });
   // Fixed diagnostics; never expose exception messages or page content.
   const recovery=Object.freeze({
+    'new-chat-unsafe':['New chat could not be verified','Open an empty chat, arm it, and manually send the first prompt. No automatic submission occurred.'],
+    'new-chat-timeout':['New chat assignment timed out','Check the first message and conversation before starting again.'],
+    'not-authorized':['Start unavailable','The current composer or conversation is not ready. No automatic submission occurred.'],
     'send-uncertain':['Submission uncertain','Inspect the latest user message and response before sending anything again. No automatic retry.'],
     'insertion-failed':['Draft insertion failed','Inspect the composer for partial text. Nothing will be automatically retried.'],
     'composer-unsafe':['Composer changed','Review the draft and attachments before starting a new run.'],
@@ -54,6 +57,7 @@
     const phase=Object.prototype.hasOwnProperty.call(phases,snapshot?.phase)?snapshot.phase:'unavailable';
     const active=['acquiring','armed','active','settling','delay','waiting','inserting','sent'].includes(phase);
     let detail=phases[blocked?'conflict':phase];
+    if(!blocked&&phase==='armed'&&snapshot.newChat===true)detail=snapshot.newChatSubmitted?'Armed — waiting for first conversation assignment':'Armed — manually send the first message in this new chat';
     if(!blocked&&['delay','waiting'].includes(phase)&&Number.isSafeInteger(snapshot.seconds)&&snapshot.seconds>=0&&snapshot.seconds<=86400){
       const h=Math.floor(snapshot.seconds/3600),m=Math.floor(snapshot.seconds/60)%60,s=snapshot.seconds%60;
       const pad=n=>String(n).padStart(2,'0');
