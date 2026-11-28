@@ -67,5 +67,9 @@
   },
   "host_permissions": [
     "https://chatgpt.com/*"
-  ]
+  ],
+  "action": {
+    "default_title": "Chat Signals dashboard",
+    "default_popup": "dashboard.html"
+  }
 }

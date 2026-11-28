@@ -1,0 +1,25 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const m=require('../src/dashboard-model.js');
+test('dashboard projection, group counts and bounded countdown',()=>{
+ const base={tabId:1,key:'a'.repeat(16),hex:'#123abc',fresh:true,phase:'active',count:2,max:30,dueAt:null,reason:null,lease:true};
+ const waiting={...base,tabId:2,phase:'waiting',dueAt:65000};
+ const stopped={...base,tabId:3,phase:'stopped',lease:false,reason:'QA_REQUIRED'};
+ const stale={...base,tabId:4,fresh:false,phase:'unknown',lease:false,count:null,max:null};
+ const rows=m.rows([base,waiting,stopped,stale]);
+ assert.deepEqual(m.totals(rows),{running:1,waiting:1,stopped:1,unknown:1,idle:0});
+ assert.deepEqual(m.filter(rows,'live').map(r=>r.tabId),[1,2]);
+ assert.equal(m.filter(rows,'unknown').length,1);
+ assert.equal(m.countdown(waiting,0),'1:05');
+ assert.equal(m.countdown(waiting,65000),'Due — refresh');
+ assert.equal(m.countdown(stale,0),'');
+ assert.equal(m.rows([base,base]),null);
+ assert.equal(m.rows([{...base,count:31}]),null);
+ assert.equal(m.rows([{...base,reason:'arbitrary'}]),null);
+ assert.equal(m.rows([{...base,lease:false}]),null);
+ assert.equal(m.rows([{...stale,phase:'active'}]),null);
+ assert.equal(m.rows([{...base,hex:'invalid'}])[0].hex,null);
+ assert.equal('title' in m.rows([{...base,title:'synthetic'}])[0],false);
+ assert.equal(m.rows(Array(257).fill(base)),null);
+ assert.equal(Object.isFrozen(rows),true);
+});

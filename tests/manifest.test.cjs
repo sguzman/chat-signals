@@ -17,6 +17,8 @@ test('narrow cross-browser MV3 with Firefox event page and Chromium worker',()=>
  ]);
  assert.deepEqual(manifest.background.scripts,['src/color.js','src/queue-publisher.js','src/automation-metadata.js','src/automation-registry.js','src/rollover-checkpoint.js','src/rollover-evidence.js','src/rollover-navigation.js','src/rollover-broker.js','src/rollover-worker.js','src/background.js']);
  assert.equal(manifest.background.service_worker,'src/background.js');
+ assert.equal(manifest.action.default_popup,'dashboard.html');
+ assert.ok(fs.existsSync(manifest.action.default_popup));
  assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*']);
  assert.equal(manifest.content_scripts[0].all_frames,false);
  assert.deepEqual(manifest.host_permissions,['https://chatgpt.com/*']);

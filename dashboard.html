@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Signals</title>
+<link rel="stylesheet" href="src/dashboard.css">
+<script src="src/dashboard-model.js" defer></script>
+<script src="src/dashboard.js" defer></script>
+</head>
+<body>
+<header>
+<div><h1>Chat Signals</h1><p class="muted">Automation dashboard</p></div>
+<button id="refresh" type="button">Refresh</button>
+</header>
+<main>
+<section class="summary" aria-label="Automation counts">
+<div><strong id="running">—</strong><span>Running</span></div>
+<div><strong id="waiting">—</strong><span>Waiting</span></div>
+<div><strong id="stopped">—</strong><span>Stopped</span></div>
+<div><strong id="unknown">—</strong><span>Unknown</span></div>
+</section>
+<div class="toolbar"><label for="filter">Show</label><select id="filter"><option value="all">All registered</option><option value="live">Running / waiting</option><option value="stopped">Stopped</option><option value="unknown">Unknown</option></select></div>
+<p id="status" role="status">Loading registered tabs…</p>
+<ul id="agents" aria-label="Registered conversations"></ul>
+<p class="foot">Only self-registered conversations are shown. Refresh checks their current routes; stale reports are unknown. No titles or messages are collected.</p>
+</main>
+</body>
+</html>
