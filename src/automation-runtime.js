@@ -1,0 +1,140 @@
+/* Explicitly armed browser runtime; effects injected by the isolated content-script owner. */
+(function runtimeModule(root){
+  'use strict';
+  const active=new Set(['armed','active','settling','delay','waiting','inserting','sent']);
+  const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
+  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
+    let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0;
+    const view=()=>controller.snapshot();
+    function render(){
+      if(disposed)return;
+      const v=acquiring?{phase:'acquiring'}:view();
+      const seconds=v.dueAt==null?null:Math.max(0,Math.ceil((v.dueAt-clock())/1000));
+      try{update?.({...v,seconds});}catch{/* presentation is not authority */}
+    }
+    function clear(){if(job!==null){cancel(job);job=null;}}
+    function cleanup(){
+      clear();generation++;acquiring=false;editor=null;scope=null;
+      const done=release;release=null;done?.();
+    }
+    function stop(reason='stopped'){
+      controller.stop(reason);cleanup();render();return view();
+    }
+    function finishIfStopped(){
+      if(view().phase==='stopped'){cleanup();render();return true;}
+      return false;
+    }
+    function queue(ms){
+      if(disposed||!release||job!==null)return;
+      const token=generation;
+      job=schedule(()=>{job=null;if(token===generation&&!disposed&&release)tick();},ms);
+    }
+    function sample(){
+      const s=read();
+      if(!s?.evidence||typeof s.stopVisible!=='boolean'||typeof s.notice!=='boolean'||
+        typeof s.leaseKey!=='string'||!s.leaseKey||s.leaseKey.length>512)return null;
+      return s;
+    }
+    function safeSample(){
+      if(!release||disposed||legacy())return null;
+      const s=sample();
+      return s&&same(s,scope)&&!s.notice?s:null;
+    }
+    function freshComposer(s,expectedEditor=null){
+      if(s.stopVisible||s.evidence.phase!=='finished')return null;
+      return composer({stopVisible:s.stopVisible,manualInterference:false,expectedEditor});
+    }
+    function tick(){
+      try{
+        const s=safeSample();
+        if(!s){stop('unsafe-or-changed-page');return;}
+        const now=clock();
+        controller.observe(s.evidence,now);
+        if(finishIfStopped())return;
+        let v=view();
+        if(v.phase==='settling'){
+          controller.plan(s.evidence,blocks(s.body),now);
+          if(finishIfStopped())return;
+          v=view();
+        }
+        if(['delay','waiting'].includes(v.phase)&&now>=v.dueAt){
+          const c=freshComposer(s);
+          if(!c?.editor){stop('composer-unsafe');return;}
+          const decision=controller.prepare(s.evidence,blocks(s.body),c,now);
+          if(finishIfStopped())return;
+          if(decision.kind==='prepare'){
+            editor=c.editor;
+            // Before insertion, the controller has latched the attempt.
+            // The injected adapter may only insert this exact literal.
+            const token=generation;
+            if(insert(editor,decision.text)!==true){stop('insertion-failed');return;}
+            if(token!==generation||!release)return; // synchronous cancellation
+            insertAt=clock();render();queue(250);return;
+          }
+          if(decision.kind!=='wait'){stop(decision.reason||'not-prepared');return;}
+        }else if(v.phase==='inserting'&&now>=insertAt+250){
+          const c=freshComposer(s,editor);
+          if(!c?.send||c.sameEditor!==true){stop('composer-unsafe');return;}
+          const decision=controller.confirm(s.evidence,blocks(s.body),c,now);
+          if(finishIfStopped())return;
+          if(decision.kind!=='click'){stop(decision.reason||'not-confirmed');return;}
+          // Count and in-flight latch are committed before the click.
+          // Never attempt another click if the effect throws or is ambiguous.
+          editor=null;
+          if(click(c.send)!==true){stop('send-uncertain');return;}
+        }
+        render();
+        if(release&&active.has(view().phase))queue(view().phase==='inserting'?250:Math.min(1000,Math.max(100,(view().dueAt??now+1000)-now)));
+        else cleanup();
+      }catch{stop('runtime-error');}
+    }
+    function start(prefs){
+      if(disposed||acquiring||release)return false;
+      let first;
+      try{first=sample();if(!first||first.notice||legacy()||!locks?.request){stop('not-authorized');return false;}}
+      catch{stop('not-authorized');return false;}
+      const token=++generation;
+      acquiring=true;render();
+      try{
+        Promise.resolve(locks.request(first.leaseKey,{ifAvailable:true,mode:'exclusive'},lock=>{
+          if(disposed||token!==generation)return;
+          if(!lock){stop('lease-unavailable');return;}
+          return new Promise(resolve=>{
+            release=resolve;acquiring=false;
+            try{
+              const current=safeInitial();
+              if(!current){stop('identity-changed');return;}
+              scope=current;
+              controller.arm(current.evidence,prefs,clock(),true);
+              if(finishIfStopped())return;
+              render();queue(0);
+            }catch{stop('runtime-error');}
+          });
+          function safeInitial(){
+            const current=sample();
+            return current&&same(first,current)&&!current.notice&&!legacy()?current:null;
+          }
+        })).then(()=>{
+          // A lock unexpectedly released while still owned is a hard stop.
+          if(token===generation&&(acquiring||release))stop('lease-lost');
+        },()=>{if(token===generation)stop('lease-unavailable');});
+      }catch{stop('lease-unavailable');return false;}
+      return true;
+    }
+    // Called from trusted capture listeners for composer interaction.
+    // A manual initial prompt is allowed only while explicitly armed.
+    function manual(){
+      if(acquiring||release&&view().phase!=='armed')stop('manual-interference');
+    }
+    function wake(){
+      // Coalesce observer notifications; no recursion into state publication.
+      if(!release||disposed)return;
+      clear();queue(0);
+    }
+    function dispose(){if(disposed)return;stop('disposed');disposed=true;}
+    return Object.freeze({start,stop,manual,wake,dispose,snapshot:view});
+  }
+  const api=Object.freeze({create});
+  root.ChatSignalsAutomationRuntime=api;
+  if(typeof module==='object'&&module.exports)module.exports=api;
+})(globalThis);
