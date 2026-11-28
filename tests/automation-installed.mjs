@@ -111,7 +111,7 @@ try{
  const slots=()=>worker.evaluate(async()=> (await chrome.storage.session.get('chatSignalsSessionAllocationsV1')).chatSignalsSessionAllocationsV1||{});
  await waitFor(a,async()=>Object.values(await slots()).filter(x=>x.automation?.state.phase==='idle').length===2,'initial idle registry');
  const dashboardPage=await context.newPage();
- await dashboardPage.goto(new URL('dashboard.html',worker.url()).href);
+ await dashboardPage.goto(new URL('/dashboard.html',worker.url()).href);
  await dashboardPage.waitForFunction(()=>document.querySelectorAll('#agents .agent').length===2);
  assert.equal(await dashboardPage.locator('#running').textContent(),'0','dashboard no running agents');
  assert.equal(await dashboardPage.locator('#agents .focus').count(),2,'two focus controls');
@@ -157,7 +157,7 @@ try{
  await press(a,'Start');
  await waitFor(a,async()=>Object.values(await slots()).some(x=>x.automation?.state.phase==='armed'),'rearmed after explicit Start');
  const pausePage=await context.newPage();
- await pausePage.goto(new URL('dashboard.html',worker.url()).href);
+ await pausePage.goto(new URL('/dashboard.html',worker.url()).href);
  await pausePage.waitForFunction(()=>document.querySelector('#running').textContent==='1');
  await pausePage.locator('#pause').click();
  await pausePage.waitForFunction(()=>document.querySelector('#status').textContent.includes('2 confirmed inactive'));

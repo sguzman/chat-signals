@@ -1,0 +1,29 @@
+# Quality-of-life migration (M6)
+
+Scope: independently implement the approved four ChatGPT convenience tools in Chat Signals. Keep Script Monkey unchanged. Each feature separately opt-in, with trusted gestures, no duplicate controls, no private content in storage/logs and no new broad permissions. Existing automation safety remains authoritative.
+
+## Audited source baseline
+
+| Script | Version | Source blob |
+| --- | --- | --- |
+| [chatgpt-copy-entire-chat](https://github.com/sguzman/script-monkey/blob/main/userscripts/chatgpt.com/chatgpt-copy-entire-chat/chatgpt-copy-entire-chat.user.js) | 0.3.0 | `12ee9d85b79a19d647b7b44a8609e627ab00e6c8` |
+| [chatgpt-current-message-jump](https://github.com/sguzman/script-monkey/blob/main/userscripts/chatgpt.com/chatgpt-current-message-jump/chatgpt-current-message-jump.user.js) | 0.8.2 | `e8a82cff5235060b918c98f0de85197479a73f7e` |
+| [chatgpt-force-text-attachment](https://github.com/sguzman/script-monkey/blob/main/userscripts/chatgpt.com/chatgpt-force-text-attachment/chatgpt-force-text-attachment.user.js) | 0.6.2 | `7824d344f2d7747469c14f183fa21afd5a2b51b2` |
+| [chatgpt-sticky-copy](https://github.com/sguzman/script-monkey/blob/main/userscripts/chatgpt.com/chatgpt-sticky-copy/chatgpt-sticky-copy.user.js) | 0.3.2 | `4254644f6174b408d48dab37f175aabbc453de16` |
+
+No explicit @license in these source headers was observed. Do not copy implementation; treat behavior as factual reference. The repository-level license was not established in this audit.
+
+## Migration order and acceptance
+
+1. **Current-message jump** — previous/next mounted logical user/assistant turn, safe non-overlapping controls, no reading reply text, no automatic scroll on load, bounded traversal and no virtualization probing loop. Legacy has safe-gutter arrows, split-shell logical turn grouping and bounded virtualization attempts; native initial implementation may not handle every virtualized layout. Verify synthetic tall turns, route changes, offscreen targets and no overlay over composer. Default off.
+2. **Sticky copy** — make native Copy action accessible for a long currently visible code/writing block; only invoke a unique verified native Copy control after trusted click. No text fallback or whole-page shadow-root indexing. Avoid composer, never claim clipboard success without evidence. Legacy includes rich shadow DOM and text fallback; those are not assumed available. Default off.
+3. **Force text attachment** — trusted user requests clipboard read, bounded text-to-file conversion, one unique composer file input, no send, no duplicate upload fallback after any attempted effect. Revalidate composer/route after asynchronous clipboard read, clear volatile text references. Legacy uses clipboard, input discovery and drop fallback; no extra permission until demonstrated necessary. Default off.
+4. **Copy entire chat** — legacy 0.3.0 uses authenticated private API and access token plus DOM capture/scroll fallback. Those mechanisms conflict with Chat Signals AGENTS.md and approved privacy invariants. Do not port private API access, token handling, transcript collection or scrolling harvest. Document supported native export/manual copy alternative; if a privacy-compatible explicit export is later approved, distinguish mounted content from complete conversation. This is a known parity blocker, not a completed migration.
+
+## Shared integration boundary
+
+Use closed shadow UI with independently persisted boolean preferences, scoped lifecycle and explicit trusted actions. Do not share transcript/clipboard data with the background or registry. No forced scroll or clipboard access while automation is sending. Test with synthetic content, then include each enabled feature in spare-profile QA; leave legacy scripts installed until user validates parity.
+
+## Status
+
+Audit complete; no M6 feature active yet. Next implement current-message navigation and independent preferences. M5 installed focus/pause verification remains pending; do not claim dashboard completion or automatic lineage. 
