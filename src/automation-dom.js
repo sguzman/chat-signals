@@ -1,0 +1,201 @@
+/* Conservative current-reply and composer adapter. No send effects or transcript persistence. */
+(function domModule(root){
+  'use strict';
+  const USER='[data-message-author-role="user"],[data-turn="user"],[data-conversation-role="user"]';
+  const ASSISTANT='[data-message-author-role="assistant"],[data-turn="assistant"],[data-conversation-role="assistant"],[data-chatgpt-agent-turn-start]';
+  const TURN='[data-testid^="conversation-turn"],[data-turn-key]';
+  const BODY='[data-response-body]';
+  const RENDER='[data-dil-response],.markdown';
+  const EDITOR='#prompt-textarea[contenteditable="true"],[data-testid="prompt-textarea"][contenteditable="true"],[contenteditable="true"][data-composer-markdown]';
+  const SEND='button[data-testid="send-button"],button[data-testid="composer-submit-button"],button[aria-label="Send prompt" i],button[aria-label="Send message" i],button[aria-label="Send" i]';
+  const ATTACH='[data-testid*="attachment"],[data-testid*="file-preview"],[data-testid*="upload-progress"],[data-composer-attachment],[aria-busy="true"]';
+  const LEGACY='chatgpt-auto-continue-v1';
+  const emptyPair=()=>Object.freeze({user:null,assistant:null,afterUser:false,body:null});
+  const visible=el=>!!(el?.isConnected&&el.getClientRects().length);
+  function follows(a,b){
+    if(!a||!b||a===b||a.contains(b)||b.contains(a))return false;
+    const pos=a.compareDocumentPosition(b);
+    return Boolean(pos&4)&&!(pos&1);
+  }
+  function boundedReverse(main,limit=1536){
+    // Reverse preorder from the tail. Skip known role subtrees once
+    // encountered; never scan every message or read a message's text.
+    let node=main,steps=0;
+    const spend=()=>++steps<=limit;
+    function descend(n){
+      while(n?.lastElementChild){
+        if(!spend())return null;
+        n=n.lastElementChild;
+      }
+      return n;
+    }
+    node=descend(node);
+    const found={user:null,assistant:null};
+    while(node&&node!==main&&spend()){
+      const user=node.closest(USER),assistant=node.closest(ASSISTANT);
+      if(user&&assistant)return null;
+      const role=user||assistant;
+      if(role&&main.contains(role)){
+        const key=user?'user':'assistant';
+        if(!found[key])found[key]=role;
+        node=role;
+        if(found.user&&found.assistant)return found;
+      }
+      if(node.previousElementSibling)node=descend(node.previousElementSibling);
+      else node=node.parentElement;
+    }
+    return node===main?found:null;
+  }
+  function directId(role,kind){
+    const actual=role?.closest(`[data-message-author-role="${kind}"]`)||role;
+    const raw=actual?.getAttribute('data-message-id');
+    // Do not use shared turn keys or positional IDs as reply ownership.
+    return typeof raw==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(raw)?kind+':'+raw:null;
+  }
+  function one(items){return items.length===1?items[0]:null;}
+  function boundedMatches(scope,selector,cap=2048){
+    if(!scope)return null;
+    const queue=[scope],found=[];
+    let visited=0;
+    while(queue.length){
+      if(++visited>cap)return null;
+      const node=queue.pop();
+      if(node.matches(selector)){found.push(node);if(found.length>1)return found;}
+      if(node.childElementCount>cap-visited-queue.length)return null;
+      for(let i=node.children.length-1;i>=0;i--)queue.push(node.children[i]);
+    }
+    return found;
+  }
+  function bodyFor(user,assistant){
+    if(!follows(user,assistant))return null;
+    const wrapper=assistant.closest(TURN)||assistant.closest('article')||assistant;
+    const modern=boundedMatches(wrapper,BODY);
+    if(!modern||modern.length>1)return null;
+    const scope=modern.length?modern[0]:assistant;
+    if(!follows(user,scope)||scope.closest(TURN)!==assistant.closest(TURN))return null;
+    if(!scope.contains(assistant)&&!assistant.contains(scope)&&!follows(assistant,scope))return null;
+    // Prefer one explicit renderer root. Reject ambiguous multi-renderer
+    // output rather than assuming which section contains the final answer.
+    if(scope.matches(RENDER))return scope.shadowRoot||scope;
+    const renders=boundedMatches(scope,RENDER);
+    if(!renders||renders.length!==1)return null;
+    const render=renders[0];
+    return render.shadowRoot||render;
+  }
+  function pair(main,observerAssistant){
+    if(!main?.isConnected)return emptyPair();
+    const roles=boundedReverse(main);
+    if(!roles)return emptyPair();
+    const user=directId(roles.user,'user'),assistant=directId(roles.assistant,'assistant');
+    const afterUser=Boolean(user&&assistant&&follows(roles.user,roles.assistant));
+    // A body must belong to the exact latest assistant observed by Signals.
+    // Return identities even when the body cannot yet be resolved.
+    const owned=observerAssistant&&roles.assistant&&
+      (observerAssistant===roles.assistant||observerAssistant.contains(roles.assistant));
+    return Object.freeze({user,assistant,afterUser,body:afterUser&&owned?bodyFor(roles.user,roles.assistant):null});
+  }
+  function classifyBlocks(body,styleOf){
+    if(!body?.isConnected||typeof styleOf!=='function')return null;
+    const blocks=[];
+    const neutral='SPAN';
+    const forbidden='[hidden],[aria-hidden="true"],[role],[contenteditable],a,code,pre,blockquote,strong,b,em,i,s,del,mark';
+    let budget=2048;
+    function markerText(el){
+      let value='',remaining=80;
+      const stack=[...el.childNodes].reverse();
+      if(stack.length>128)return null;
+      while(stack.length){
+        if(--budget<0)return null;
+        const n=stack.pop();
+        if(n.nodeType===8)continue;
+        if(n.nodeType===3){
+          const t=n.nodeValue||'';
+          if(t.length>remaining)return null;
+          remaining-=t.length;value+=t;continue;
+        }
+        if(n.nodeType!==1||n.tagName!==neutral||n.matches(forbidden)||n.shadowRoot||
+          (n.hasAttribute('data-d-component')&&n.getAttribute('data-d-component')!=='text'))return null;
+        const css=styleOf(n);
+        if(css.display==='none'||css.visibility!=='visible')return null;
+        if(n.childNodes.length>128-stack.length)return null;
+        for(let i=n.childNodes.length-1;i>=0;i--)stack.push(n.childNodes[i]);
+      }
+      return value.trim();
+    }
+    // One explicit root, direct blocks only. Known neutral wrappers may
+    // contain block children; unsupported structures remain opaque.
+    function visit(container,depth){
+      if(depth>6||container.childNodes.length>512||blocks.length>512)return false;
+      for(const n of container.childNodes){
+        if(--budget<0||blocks.length>=512)return false;
+        if(n.nodeType===8)continue;
+        if(n.nodeType===3){
+          const t=n.nodeValue||'';
+          if(t.length>80||t.trim())blocks.push({kind:'other'});
+          continue;
+        }
+        if(n.nodeType!==1){blocks.push({kind:'other'});continue;}
+        const css=styleOf(n);
+        if(n.matches('[hidden],[aria-hidden="true"]')||css.display==='none'||css.visibility!=='visible'){
+          // Hidden or unknown trailing output must not certify a send.
+          blocks.push({kind:'other'});continue;
+        }
+        const component=n.getAttribute('data-d-component');
+        const isParagraph=n.tagName==='P'||(n.tagName==='DIV'&&component==='text');
+        if(isParagraph){
+          const value=markerText(n);
+          if(value!==null&&value.startsWith('[['))blocks.push({kind:'candidate',text:value});
+          else if(value===null)blocks.push({kind:'other'});
+          else blocks.push({kind:'plain'});
+        }else if(n.tagName==='DIV'&&!n.matches(forbidden)&&!n.shadowRoot&&
+          (n.matches('[data-dil-response],.markdown')||component==='box'||component==='column')){
+          if(!visit(n,depth+1))return false;
+        }else{
+          // Quotes, lists, cards, code and unknown widgets remain opaque.
+          blocks.push({kind:'other'});
+        }
+      }
+      return true;
+    }
+    return visit(body,0)&&budget>=0?Object.freeze(blocks.map(Object.freeze)):null;
+  }
+  function composer(doc,{stopVisible,manualInterference,expectedEditor=null}={}){
+    const rejected=()=>Object.freeze({unique:false,empty:false,attachmentFree:false,manualInterference:true,
+      stopVisible:true,legacyHUD:!!doc?.getElementById(LEGACY),sameEditor:false,exactText:false,enabledSend:false,editor:null,send:null});
+    if(!doc||typeof stopVisible!=='boolean'||typeof manualInterference!=='boolean')return rejected();
+    const main=one([...doc.querySelectorAll('main')]);
+    if(!main)return rejected();
+    const editors=[...main.querySelectorAll(EDITOR)].filter(e=>visible(e)&&e.isContentEditable&&e.closest('form'));
+    const editor=one(editors);
+    if(!editor)return rejected();
+    const form=editor.closest('form');
+    const controls=[...form.querySelectorAll(SEND)].filter(visible);
+    const send=one(controls);
+    const enabledSend=Boolean(send&&!send.disabled&&send.getAttribute('aria-disabled')!=='true');
+    const files=[...form.querySelectorAll('input[type="file"]')];
+    const attachmentFree=!form.querySelector(ATTACH)&&files.length<=8&&files.every(e=>!e.files?.length);
+    // Read only the current small composer. Reject images, non-editable
+    // children, arbitrary rich content, and oversized text without copying.
+    let value='',safe=true,visited=0;
+    const stack=editor.childNodes.length<=32?[...editor.childNodes].reverse():null;
+    if(!stack)safe=false;
+    while(safe&&stack.length){
+      if(++visited>32){safe=false;break;}
+      const n=stack.pop();
+      if(n.nodeType===3){
+        const t=n.nodeValue||'';
+        if(t.length+value.length>32){safe=false;break;}
+        value+=t;
+      }else if(n.nodeType===1&&['P','DIV','BR'].includes(n.tagName)&&
+        !n.matches('[contenteditable="false"],[data-type],[role]')&&!n.shadowRoot&&n.childNodes.length<=32-stack.length){
+        for(let i=n.childNodes.length-1;i>=0;i--)stack.push(n.childNodes[i]);
+      }else{safe=false;break;}
+    }
+    return Object.freeze({unique:controls.length<=1,empty:safe&&value===''&&!enabledSend,
+      attachmentFree,manualInterference,stopVisible,legacyHUD:!!doc.getElementById(LEGACY),
+      sameEditor:editor===expectedEditor,exactText:safe&&value==='continue'&&editor.childElementCount<=1,
+      enabledSend,editor,send});
+  }
+  root.ChatSignalsAutomationDOM=Object.freeze({pair,classifyBlocks,composer});
+  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationDOM;
+})(globalThis);
