@@ -102,7 +102,8 @@
     const sameDocument=prior?.key===key&&prior.documentToken===documentToken;
     const delivered=sameDocument?prior.delivered||0:0;
     const deliveredEvents=sameDocument?prior.deliveredEvents||{}:{};
-    slots[String(tabId)]={key,hex,documentToken,delivered,deliveredEvents};
+    const automationEvents=sameDocument?prior.automationEvents||{}:{};
+    slots[String(tabId)]={key,hex,documentToken,delivered,deliveredEvents,automationEvents};
     await put(slots);
     return {hex,restored};
   }
@@ -211,6 +212,36 @@
     })().then(reply,()=>reply({queued:false}));
     return true;
   });
+  // Separate automation notification ledger: fixed vocabulary, no page text.
+  const AUTOMATION_LABELS=Object.freeze({
+    iteration:'Iteration completed',milestone:'Milestone reached',ALL_DONE:'Project completed',
+    QA_REQUIRED:'QA required',INPUT_REQUIRED:'Human input required',BLOCKED:'Project blocked',
+    WAITING:'Waiting for dependency',CONTEXT_LIMIT:'Context handoff required',
+    interrupted:'Connection interrupted',failed:'Response failed',limit:'Conversation limit reached',
+    invalid:'Automation stopped: uncertain state',budget:'Iteration limit reached',stopped:'Automation stopped manually'
+  });
+  function notifyAutomation(tabId,request){
+    return serialize(async()=>{
+      const {key,documentToken,event,epoch}=request;
+      if(!Object.prototype.hasOwnProperty.call(AUTOMATION_LABELS,event)||
+         !Number.isSafeInteger(epoch)||epoch<0)return {created:false};
+      const slots=await get(),slot=slots[String(tabId)];
+      if(!slot||slot.key!==key||slot.documentToken!==documentToken)return {created:false};
+      const route=await liveRoute(tabId);
+      if(!route||colors.hash(route.key)!==key)return {created:false};
+      const ledger=slot.automationEvents||{};
+      if(Object.prototype.hasOwnProperty.call(ledger,event)&&ledger[event]>=epoch)return {created:false};
+      ledger[event]=epoch;slot.automationEvents=ledger;await put(slots);
+      if(!chrome.notifications?.create)return {created:false};
+      return new Promise(resolve=>{
+        try{chrome.notifications.create('chat-signals-tab-'+tabId,{
+          type:'basic',title:'Chat Signals - Automation',message:AUTOMATION_LABELS[event],
+          iconUrl:chrome.runtime.getURL('icons/completion.png'),isClickable:true
+        },()=>resolve({created:!chrome.runtime.lastError}));}
+        catch{resolve({created:false});}
+      });
+    });
+  }
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
     const tabId=sender?.tab?.id;
     if(!Number.isInteger(tabId)||
@@ -231,6 +262,9 @@
       serialize(()=>publishQueue(tabId,request))
         .then(reply,()=>reply({forwarded:false,reason:'unavailable'}));
       return true;
+    }
+    if(request.type==='chat-signals-automation-alert'){
+      notifyAutomation(tabId,request).then(reply,()=>reply({created:false}));return true;
     }
     const kind=request.type==='chat-signals-complete'?'completion':
       request.type==='chat-signals-event'?request.event:null;
