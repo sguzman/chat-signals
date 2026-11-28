@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Automation DOM fixture</title>
+<script src="../src/automation-core.js"></script>
+<script src="../src/automation-dom.js"></script>
+<main id="fixture"></main><pre id="result">RUNNING</pre>
+<script>
+'use strict';
+const main=document.querySelector('main'),result=document.querySelector('#result');
+const dom=ChatSignalsAutomationDOM,core=ChatSignalsAutomationCore;
+let passed=0;
+function eq(actual,expected,label){if(actual!==expected)throw Error(label+': '+String(actual)+' != '+String(expected));passed++;}
+function setup(shared=false){
+ const user='<div data-message-author-role="user" data-message-id="synthetic-u">Example</div>';
+ const assistant='<div data-message-author-role="assistant" data-message-id="synthetic-a"><div class="markdown"><p>Example reply</p><p>[[CONTINUE]]</p></div></div><button aria-label="Copy">Copy</button>';
+ main.innerHTML=(shared?'<article data-turn-key="shared">'+user+assistant+'</article>':'<article data-turn-key="u">'+user+'</article><article data-turn-key="a">'+assistant+'</article>')+
+ '<form><div id="prompt-textarea" contenteditable="true"><p><br></p></div><button type="button" data-testid="send-button" disabled>Send</button><button type="button" data-testid="attachment-button">Attach</button></form>';
+ return main.querySelector('[data-message-author-role="assistant"]').closest('article');
+}
+const getPair=owner=>dom.pair(main,owner);
+const parse=owner=>core.parseReply(dom.classifyBlocks(getPair(owner).body,getComputedStyle));
+const composer=(extra={})=>dom.composer(document,{stopVisible:false,manualInterference:false,...extra});
+try{
+ let owner=setup();
+ eq(getPair(owner).user,'user:synthetic-u','user role');
+ eq(getPair(owner).assistant,'assistant:synthetic-a','assistant role');
+ eq(getPair(owner).afterUser,true,'reply order');
+ eq(parse(owner).status,'CONTINUE','plain reply marker');
+ eq(getPair(main.querySelector('form')).body,null,'unowned body');
+ owner=setup(true);
+ eq(parse(owner).status,'CONTINUE','shared role wrapper');
+ let body=getPair(owner).body;
+ body.innerHTML='<p><strong>[[CONTINUE]]</strong></p>';
+ eq(parse(owner).kind,'stop','formatted marker');
+ body.innerHTML='<blockquote><p>[[CONTINUE]]</p></blockquote>';
+ eq(parse(owner).kind,'stop','quoted marker');
+ body.innerHTML='<p>[[CONTINUE]]</p><p>[[WAITING]]</p>';
+ eq(parse(owner).kind,'stop','duplicate marker');
+ body.innerHTML='<p hidden>[[CONTINUE]]</p>';
+ eq(parse(owner).kind,'stop','hidden marker');
+ body.innerHTML='<p>[[CONTINUE]]</p>';body.hidden=true;
+ eq(parse(owner).kind,'stop','hidden root');body.hidden=false;
+ body.innerHTML='<div data-d-component="box"><p>[[MILESTONE]]</p><p>[[WAITING: 5m]]</p></div>';
+ eq(parse(owner).seconds,300,'rich wait marker');
+ eq(parse(owner).milestone,true,'rich milestone');
+ eq(composer().empty,true,'empty editor');
+ eq(composer().attachmentFree,true,'attach launcher is not an attachment');
+ let editor=composer().editor;
+ editor.innerHTML='<p>draft</p>';eq(composer().empty,false,'existing draft');
+ editor.innerHTML='<p>continue</p>';main.querySelector('[data-testid="send-button"]').disabled=false;
+ eq(composer({expectedEditor:editor}).exactText,true,'exact text');
+ eq(composer({expectedEditor:editor}).enabledSend,true,'explicit send');
+ const replacement=editor.cloneNode(true);editor.replaceWith(replacement);
+ eq(composer({expectedEditor:editor}).sameEditor,false,'replaced editor');
+ const chip=document.createElement('div');chip.dataset.testid='attachment-chip';main.querySelector('form').append(chip);
+ eq(composer().attachmentFree,false,'attachment veto');chip.remove();
+ const extra=main.querySelector('[data-testid="send-button"]').cloneNode(true);main.querySelector('form').append(extra);
+ eq(composer().unique,false,'duplicate send');extra.remove();
+ const legacy=document.createElement('div');legacy.id='chatgpt-auto-continue-v1';document.body.append(legacy);
+ eq(composer().legacyHUD,true,'legacy conflict');legacy.remove();
+ eq(composer({stopVisible:true}).stopVisible,true,'live stop');
+ result.textContent='PASS '+passed;document.title=result.textContent;
+}catch(e){result.textContent='FAIL '+e.message;document.title='FAIL';}
+</script></html>
