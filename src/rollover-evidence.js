@@ -47,8 +47,11 @@
      if(!same(active,e)||e.historical!==false||!Number.isSafeInteger(e.revision)||e.revision<revision||
        !live||live.current!==true||live.manualInterference!==false){clear();return null;}
      revision=e.revision;
-     if(['submitted','generating','verifying'].includes(e.phase)){seen=true;witness=null;return null;}
-     if(!seen||live.stopVisible!==false||live.otherBlockingNotice!==false){witness=null;return null;}
+     if(['submitted','generating','verifying'].includes(e.phase)){
+       if(witness){clear();return null;}
+       seen=true;return null;
+     }
+     if(!seen||live.stopVisible!==false||live.otherBlockingNotice!==false){clear();return null;}
      const proof={current:true,historical:false,manualInterference:false,otherBlockingNotice:false,
        epoch:e.epoch,stopVisible:false};
      if(e.phase==='finished'&&e.freshTerminal===true&&e.confidence==='inferred'&&
