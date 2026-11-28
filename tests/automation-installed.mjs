@@ -14,6 +14,7 @@ const profile=path.join(temp,'profile');
 const names=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts'];
 const route='https://chatgpt.com/c/synthetic-automation-installed';
 const handoffRoute='https://chatgpt.com/g/g-p-synthetic/c/synthetic-handoff';
+const noticeRoutes=['strict','ambiguous','mixed'].map(kind=>'https://chatgpt.com/g/g-p-synthetic/c/synthetic-notice-'+kind);
 const html=`<!doctype html><html><head><title>Synthetic automation</title></head><body>
 <main><section id="turns">
 <article data-testid="conversation-turn-old-user"><div data-message-author-role="user" data-message-id="old-user">Synthetic old user</div></article>
@@ -35,6 +36,15 @@ send.addEventListener('click',()=>{
  a.innerHTML='<div data-message-author-role="assistant" data-message-id="synthetic-a'+n+'"><div class="markdown"></div></div>';turns.append(a);
  const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop';document.querySelector('form').append(stop);
  setTimeout(()=>{
+   if(location.pathname.includes('synthetic-notice-')){
+     const notice=document.createElement('div');notice.setAttribute('role','alert');
+     notice.textContent=location.pathname.endsWith('-ambiguous')?'You have reached its limit':'This conversation is too long.';
+     document.querySelector('main').append(notice);
+     if(location.pathname.endsWith('-mixed')){
+       const second=document.createElement('div');second.setAttribute('role','alert');second.textContent='Usage limit reached.';document.querySelector('main').append(second);
+     }
+     stop.remove();return;
+   }
    a.querySelector('.markdown').innerHTML='<p>'+ (location.pathname.includes('synthetic-handoff')?'[[CONTEXT_LIMIT]]':n===1?'[[CONTINUE]]':'[[ALL_DONE]]') +'</p>';
    const copy=document.createElement('button');copy.type='button';copy.setAttribute('aria-label','Copy');copy.textContent='Copy';a.append(copy);stop.remove();
  },1500);
@@ -55,7 +65,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged],viewport:{width:1280,height:850}});
- await context.route('**/*',r=>[route,handoffRoute].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route('**/*',r=>[route,handoffRoute,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -181,6 +191,21 @@ try{
  await waitFor(h,async()=> (await status(h)).startsWith('Idle'),'reload cannot restore offer');
  assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),[]);
  console.log('PASS: installed context marker opt-in, default off, remaining budget, no transfer, manual cancellation and reload');
+ await h.page.close();
+ for(const [i,target] of noticeRoutes.entries()){
+   const tab=await visit(target);
+   const pages=context.pages().length;
+   await press(tab,'Start');
+   await waitFor(tab,async()=> (await status(tab)).startsWith('Armed'),'length fixture armed');
+   await tab.page.locator('#prompt-textarea').fill('synthetic length request');
+   await tab.page.locator('[data-testid="send-button"]').click();
+   await waitFor(tab,async()=> (await status(tab)).startsWith('Automation stopped'),'length fixture stopped');
+   assert.equal((await status(tab)).includes('handoff available'),i===0,'strict vs ambiguous or mixed status');
+   assert.deepEqual(await tab.page.evaluate(()=>window.syntheticSends),['synthetic length request'],'no length rollover send');
+   assert.equal(context.pages().length,pages,'no rollover tab');
+   await tab.page.close();
+ }
+ console.log('PASS: installed strict length notice offers guidance, ambiguous and mixed notices do not, no rollover send');
  console.log('PASS: staged installed automation, trusted arm, conversation lock, fresh completion, single continuation, terminal stop and reload');
 }finally{
  if(context)await context.close();
