@@ -291,9 +291,38 @@
       });}catch{resolve({ok:false});}
     });
   }
+  // Stop only: no remote arming, site Stop click, or new navigation.
+  // Include stale registered reports because freshness is not proof of inactivity.
+  async function pauseRegistered(){
+    const slots=await get(),rows=automationRegistry.list(slots,Date.now(),automationMetadata);
+    let confirmed=0,unconfirmed=0,changed=0;
+    for(let i=0;i<rows.length;i+=8){
+      await Promise.all(rows.slice(i,i+8).map(async row=>{
+        const slot=slots[String(row.tabId)],route=await liveRoute(row.tabId);
+        const identity=route&&colors.identity('https://chatgpt.com'+route);
+        if(!identity||colors.hash(identity.key)!==row.key){changed++;return;}
+        const ok=await new Promise(resolve=>{
+          let done=false,timer=null;
+          const finish=value=>{if(done)return;done=true;if(timer!==null)clearTimeout(timer);resolve(value);};
+          timer=setTimeout(()=>finish(false),2500);
+          try{chrome.tabs.sendMessage(row.tabId,{type:'chat-signals-dashboard-stop/v1',
+            key:row.key,documentToken:slot.documentToken,scope:slot.automationScope},
+            {frameId:0},ack=>finish(!chrome.runtime.lastError&&ack?.stopped===true));}
+          catch{finish(false);}
+        });
+        if(ok)confirmed++;else unconfirmed++;
+      }));
+    }
+    return {ok:true,confirmed,unconfirmed,changed};
+  }
   // Dashboard endpoint is extension-page-only. Content scripts and other
   // extension pages may not enumerate the registry through this endpoint.
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
+    if(request?.type==='chat-signals-dashboard-pause/v1'){
+      if(sender?.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('dashboard.html')||
+         Object.keys(request).length!==1||!automationRegistry||!automationMetadata)return false;
+      serialize(pauseRegistered).then(reply,()=>reply({ok:false}));return true;
+    }
     if(request?.type==='chat-signals-dashboard-focus/v1'){
       if(sender?.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('dashboard.html'))return false;
       serialize(()=>focusRegistered(request)).then(reply,()=>reply({ok:false}));return true;

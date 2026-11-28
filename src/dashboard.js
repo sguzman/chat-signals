@@ -3,12 +3,13 @@
  'use strict';
  const model=globalThis.ChatSignalsDashboardModel;
  const byId=id=>document.getElementById(id);
- const status=byId('status'),refresh=byId('refresh'),filter=byId('filter'),list=byId('agents');
+ const status=byId('status'),refresh=byId('refresh'),pause=byId('pause'),filter=byId('filter'),list=byId('agents');
  let rows=[],asOf=0,valid=false,busy=false,timer=null,disposed=false;
  function add(parent,tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;parent.append(node);return node;}
  function render(){
    const counts=model.totals(rows);
    for(const k of ['running','waiting','stopped','unknown'])byId(k).textContent=valid?String(counts[k]):'—';
+   pause.disabled=!valid||busy||rows.length===0;
    list.replaceChildren();
    if(!valid)return;
    for(const r of model.filter(rows,filter.value)){
@@ -52,8 +53,21 @@
      rows=next;asOf=response.asOf;valid=true;render();
      timer=setTimeout(expire,Math.max(0,30000-(Date.now()-asOf)));
    }catch{if(!disposed){valid=false;rows=[];render();status.textContent='Dashboard unavailable. Refresh to try again.';}}
-   finally{busy=false;if(!disposed)refresh.disabled=false;}
+   finally{busy=false;if(!disposed){refresh.disabled=false;pause.disabled=!valid||rows.length===0;}}
  }
+ pause.addEventListener('click',async e=>{
+   if(!e.isTrusted||disposed||busy||pause.disabled||!valid)return;
+   busy=true;pause.disabled=true;refresh.disabled=true;
+   if(timer!==null){clearTimeout(timer);timer=null;}
+   valid=false;rows=[];render();status.textContent='Pausing registered automation…';
+   try{
+     const r=await new Promise((resolve,reject)=>chrome.runtime.sendMessage({type:'chat-signals-dashboard-pause/v1'},x=>chrome.runtime.lastError?reject(Error('unavailable')):resolve(x)));
+     if(disposed)return;
+     if(r?.ok!==true||![r.confirmed,r.unconfirmed,r.changed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=256))throw Error('unavailable');
+     status.textContent=r.confirmed+' confirmed inactive · '+r.unconfirmed+' unconfirmed · '+r.changed+' changed/closed. Refresh to verify. Current responses may finish.';
+   }catch{if(!disposed)status.textContent='Pause acknowledgement unavailable. Check individual tabs; refresh before retrying.';}
+   finally{busy=false;if(!disposed)refresh.disabled=false;}
+ });
  refresh.addEventListener('click',e=>{if(e.isTrusted)void load();});
  filter.addEventListener('change',e=>{if(e.isTrusted)render();});
  window.addEventListener('pagehide',()=>{disposed=true;if(timer!==null)clearTimeout(timer);rows=[];},{once:true});

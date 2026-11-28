@@ -646,6 +646,14 @@
   // A browser-attested, provider-background-only one-shot request causes a
   // fresh source observation, not a replay of a historical terminal event.
   function onQueueSync(request,sender,reply){
+    if(request?.type==='chat-signals-dashboard-stop/v1'){
+      const currentOwner=!disposed&&stateReady&&current&&automationRegisteredScope===routeNonce&&
+        request.scope===routeNonce&&request.key===color.hash(current.key)&&request.documentToken===documentToken&&
+        color.identity(location.href)?.key===current.key;
+      let stopped=false;
+      if(currentOwner)try{stopped=automationBridge?.pause()===true;}catch{/* no acknowledgement */}
+      reply({stopped});return false;
+    }
     if(request?.type==='chat-signals-handoff-source-proof/v1'){
       const proof=request.proof;
       const ok=!disposed&&stateReady&&current&&automationRegisteredScope===routeNonce&&

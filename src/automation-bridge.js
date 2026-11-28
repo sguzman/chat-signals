@@ -223,6 +223,12 @@
      if(key||form?.querySelector?.('#prompt-textarea,[data-testid="prompt-textarea"],[data-composer-markdown]'))runtime.manual();
    }
    const events=['keydown','pointerdown','beforeinput','input','paste','drop','change','submit'];
+   function pause(){
+     if(disposed||!runtime)return false;
+     clearReview();clearHandoff('cancelled');noticeProjection?.clear();noticeOptIn=false;
+     if(!['idle','stopped'].includes(metadataView.phase))runtime.stop();
+     return ['idle','stopped'].includes(metadataView.phase);
+   }
    async function mount(){
      if(disposed||mounting||hud)return;
      mounting=true;
@@ -246,7 +252,7 @@
      for(const name of events)win.removeEventListener(name,gesture,true);
      projection.reset();latest=null;witness=null;
    }
-   return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata,sourceProof});
+   return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata,sourceProof,pause});
  }
  root.ChatSignalsAutomationBridge=Object.freeze({create});
  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationBridge;

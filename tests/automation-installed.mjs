@@ -156,6 +156,17 @@ try{
  assert.ok(Object.values(await slots()).every(x=>x.documentToken!==terminal.documentToken),'old registration cleared');
  await press(a,'Start');
  await waitFor(a,async()=>Object.values(await slots()).some(x=>x.automation?.state.phase==='armed'),'rearmed after explicit Start');
+ const pausePage=await context.newPage();
+ await pausePage.goto(new URL('dashboard.html',worker.url()).href);
+ await pausePage.waitForFunction(()=>document.querySelector('#running').textContent==='1');
+ await pausePage.locator('#pause').click();
+ await pausePage.waitForFunction(()=>document.querySelector('#status').textContent.includes('2 confirmed inactive'));
+ await waitFor(a,async()=> (await status(a)).startsWith('Automation stopped'),'dashboard pause stopped armed run');
+ assert.deepEqual(await a.page.evaluate(()=>window.syntheticSends),[],'pause never submits');
+ await pausePage.close();
+ await press(a,'Start');
+ await waitFor(a,async()=>Object.values(await slots()).some(x=>x.automation?.state.phase==='armed'),'explicit restart after pause');
+ console.log('PASS: dashboard stop-only global pause and explicit restart');
  const beforeRoute=Object.values(await slots()).find(x=>x.automation?.state.phase==='armed');
  await a.page.evaluate(()=>{history.pushState({},'', '/c/synthetic-automation-next');window.dispatchEvent(new PopStateEvent('popstate'));});
  await waitFor(a,async()=>Object.values(await slots()).some(x=>x.documentToken===beforeRoute.documentToken&&x.key!==beforeRoute.key&&x.automation?.state.phase==='idle'),'route scope reset');

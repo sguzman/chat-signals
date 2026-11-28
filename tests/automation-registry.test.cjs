@@ -73,10 +73,10 @@ test('dashboard probes only registered reports and hides changed routes',async()
 // merely the pure registry. Synthetic URLs and payloads only.
 test('background accepts only registered current automation reports',async()=>{
  const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
- const listeners={},session={},local={},focusCalls=[];let url='https://chatgpt.com/c/synthetic-registry';
+ const listeners={},session={},local={},focusCalls=[],stopCalls=[];let url='https://chatgpt.com/c/synthetic-registry';
  const area=store=>({get(key,cb){cb({[key]:store[key]});},set(values,cb){Object.assign(store,values);cb();}});
- const chrome={storage:{session:area(session),local:area(local)},runtime:{id:'synthetic-extension',onMessage:{addListener(fn){listeners.message=fn;}},onMessageExternal:{addListener(){}},getURL:p=>'extension:///'+p},tabs:{get(id,cb){cb({id,url,windowId:1});},update(id,options,cb){focusCalls.push(['tab',id,options]);cb({id,url,windowId:1});},onRemoved:{addListener(fn){listeners.remove=fn;}}},windows:{update(id,options,cb){focusCalls.push(['window',id,options]);cb({id});}},notifications:{onClicked:{addListener(){}}}};
- const context=vm.createContext({chrome,URL});
+ const chrome={storage:{session:area(session),local:area(local)},runtime:{id:'synthetic-extension',onMessage:{addListener(fn){listeners.message=fn;}},onMessageExternal:{addListener(){}},getURL:p=>'extension:///'+p},tabs:{get(id,cb){cb({id,url,windowId:1});},sendMessage(id,request,options,cb){stopCalls.push({id,request,options});cb({stopped:true});},update(id,options,cb){focusCalls.push(['tab',id,options]);cb({id,url,windowId:1});},onRemoved:{addListener(fn){listeners.remove=fn;}}},windows:{update(id,options,cb){focusCalls.push(['window',id,options]);cb({id});}},notifications:{onClicked:{addListener(){}}}};
+ const context=vm.createContext({chrome,URL,setTimeout,clearTimeout});
  for(const name of ['color','queue-publisher','automation-metadata','automation-registry','background'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),context);
  const color=context.ChatSignalsColor,token='a'.repeat(32),tabId=7;
  const key=()=>color.hash(color.identity(url).key);
@@ -104,6 +104,13 @@ test('background accepts only registered current automation reports',async()=>{
  assert.equal((await focus(tabId,'f'.repeat(16))).ok,false,'wrong identity denied');
  assert.equal((await focus()).ok,true,'registered focus');
  assert.equal(focusCalls.length,2,'one tab and one window activation');
+ const pause=()=>new Promise((resolve,reject)=>{
+   if(!listeners.message({type:'chat-signals-dashboard-pause/v1'},{id:'synthetic-extension',url:'extension:///dashboard.html'},resolve))reject(Error('pause rejected'));
+ });
+ assert.equal(listeners.message({type:'chat-signals-dashboard-pause/v1'},{id:'synthetic-extension',url,tab:{id:tabId,url}},()=>{}),false,'content pause denied');
+ const paused=await pause();assert.equal(paused.confirmed,1);assert.equal(paused.unconfirmed,0);
+ assert.equal(stopCalls.length,1);assert.equal(stopCalls[0].request.documentToken,token);
+ assert.equal(stopCalls[0].request.scope,1);assert.equal(stopCalls[0].options.frameId,0);
  assert.equal((await send(wire(1,1))).saved,false,'duplicate');
  assert.equal((await send(wire(2,1))).saved,false,'unregistered scope');
  assert.equal((await send(wire(1,2),{documentToken:'b'.repeat(32)})).saved,false,'wrong document');
@@ -111,6 +118,7 @@ test('background accepts only registered current automation reports',async()=>{
  assert.equal((await list()).rows.length,0,'dashboard omits changed route before registration');
  assert.equal((await focus(tabId,oldKey)).ok,false,'changed route denied');
  assert.equal(focusCalls.length,2,'no activation on mismatch');
+ assert.equal((await pause()).changed,1,'changed route skipped');assert.equal(stopCalls.length,1,'no stop of changed route');
  assert.equal((await send(wire(1,2),{key:oldKey})).saved,false,'browser route mismatch');
  await request('chat-signals-register',{automationScope:2});
  assert.equal(slot().automation,undefined,'new route clears report');
