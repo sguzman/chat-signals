@@ -68,7 +68,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
- await context.route('**/*',r=>[route,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route(/^https?:\/\//,r=>[route,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -110,9 +110,29 @@ try{
  let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
  const slots=()=>worker.evaluate(async()=> (await chrome.storage.session.get('chatSignalsSessionAllocationsV1')).chatSignalsSessionAllocationsV1||{});
  await waitFor(a,async()=>Object.values(await slots()).filter(x=>x.automation?.state.phase==='idle').length===2,'initial idle registry');
- const dashboardPage=await context.newPage();
- await dashboardPage.goto(new URL('/dashboard.html',worker.url()).href);
- await dashboardPage.waitForFunction(()=>document.querySelectorAll('#agents .agent').length===2);
+ async function openDashboard(){
+   const page=await context.newPage(),errors=[];
+   page.on('pageerror',e=>errors.push(e.name));
+   await page.goto(new URL('/dashboard.html',worker.url()).href,{waitUntil:'load'});
+   // Fail with bounded synthetic diagnostics rather than an opaque timeout.
+   try{
+     await page.waitForFunction(()=>typeof globalThis.ChatSignalsDashboardModel==='object'&&document.querySelector('#status')?.textContent!=='Loading registered tabs…',{},{timeout:5000});
+     await page.waitForFunction(()=>document.querySelectorAll('#agents .agent').length===2,{},{timeout:5000});
+   }catch{
+     const diagnostic=await page.evaluate(async()=>{
+       const model=typeof globalThis.ChatSignalsDashboardModel==='object';
+       const api=Boolean(globalThis.chrome?.runtime?.sendMessage);
+       let response=null;
+       if(api)try{
+         response=await new Promise(resolve=>chrome.runtime.sendMessage({type:'chat-signals-dashboard-list/v1'},r=>resolve({error:Boolean(chrome.runtime.lastError),ok:r?.ok===true,count:Array.isArray(r?.rows)?r.rows.length:null,valid:model&&Array.isArray(r?.rows)?Boolean(ChatSignalsDashboardModel.rows(r.rows)):null})));
+       }catch{}
+       return {model,api,response,status:document.querySelector('#status')?.textContent||null,rows:document.querySelectorAll('#agents .agent').length};
+     });
+     throw Error('Dashboard fixture initialization: '+JSON.stringify({diagnostic,errors}));
+   }
+   return page;
+ }
+ const dashboardPage=await openDashboard();
  assert.equal(await dashboardPage.locator('#running').textContent(),'0','dashboard no running agents');
  assert.equal(await dashboardPage.locator('#agents .focus').count(),2,'two focus controls');
  await dashboardPage.locator('#agents .focus').first().click();
@@ -156,8 +176,7 @@ try{
  assert.ok(Object.values(await slots()).every(x=>x.documentToken!==terminal.documentToken),'old registration cleared');
  await press(a,'Start');
  await waitFor(a,async()=>Object.values(await slots()).some(x=>x.automation?.state.phase==='armed'),'rearmed after explicit Start');
- const pausePage=await context.newPage();
- await pausePage.goto(new URL('/dashboard.html',worker.url()).href);
+ const pausePage=await openDashboard();
  await pausePage.waitForFunction(()=>document.querySelector('#running').textContent==='1');
  await pausePage.locator('#pause').click();
  await pausePage.waitForFunction(()=>document.querySelector('#status').textContent.includes('2 confirmed inactive'));
