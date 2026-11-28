@@ -185,6 +185,35 @@
       });}catch{resolve(null);}
     });
   }
+  // Browser-owned tab context, never inferred from URL or active window.
+  const firefoxContext=typeof chrome.runtime.getBrowserInfo==='function'||typeof root.browser?.runtime?.getBrowserInfo==='function';
+  function handoffTab(id){
+    return new Promise(resolve=>{try{chrome.tabs.get(id,tab=>resolve(chrome.runtime.lastError?null:tab||null));}catch{resolve(null);}});
+  }
+  function handoffContext(tab){
+    if(!tab||!Number.isInteger(tab.windowId)||typeof tab.incognito!=='boolean')return null;
+    const store=typeof tab.cookieStoreId==='string'&&tab.cookieStoreId?tab.cookieStoreId:null;
+    // Firefox containers cannot be assumed equal when the browser does not
+    // expose their identity. Leave manual copy/open available instead.
+    if(firefoxContext&&!store)return null;
+    return {windowId:tab.windowId,incognito:tab.incognito,store};
+  }
+  function sameHandoffContext(a,b){
+    return !!(a&&b&&a.windowId===b.windowId&&a.incognito===b.incognito&&a.store===b.store);
+  }
+  async function createHandoffTab(url,id){
+    const before=handoffContext(await handoffTab(id));if(!before)return null;
+    const options={url,active:true,windowId:before.windowId,openerTabId:id};
+    if(firefoxContext)options.cookieStoreId=before.store;
+    const created=await new Promise(resolve=>{try{chrome.tabs.create(options,tab=>resolve(chrome.runtime.lastError?null:tab||null));}catch{resolve(null);}});
+    if(!created||!sameHandoffContext(before,handoffContext(created)))return null;
+    if(!sameHandoffContext(before,handoffContext(await handoffTab(id))))return null;
+    return created.id;
+  }
+  async function sameHandoffTabs(source,target){
+    const [a,b]=await Promise.all([handoffTab(source),handoffTab(target)]);
+    return sameHandoffContext(handoffContext(a),handoffContext(b));
+  }
   // Only explicit isolated extension messages can reach this broker.
   // The source callback must re-attest the still-live offer.
   const rolloverWorker=root.ChatSignalsRolloverWorker&&root.ChatSignalsRolloverBroker?
@@ -193,7 +222,7 @@
       colors,evidence:root.ChatSignalsRolloverEvidence,navigation:root.ChatSignalsRolloverNavigation,checkpoint:root.ChatSignalsRolloverCheckpoint,
       registered:async id=>(await get())[String(id)],
       liveURL:id=>new Promise(resolve=>{try{chrome.tabs.get(id,tab=>resolve(chrome.runtime.lastError?null:tab?.url||null));}catch{resolve(null);}}),
-      createTab:url=>new Promise(resolve=>{try{chrome.tabs.create({url,active:true},tab=>resolve(chrome.runtime.lastError?null:tab?.id));}catch{resolve(null);}}),
+      createTab:createHandoffTab,sameContext:sameHandoffTabs,
       sourceProof:(id,proof)=>new Promise(resolve=>{try{chrome.tabs.sendMessage(id,{type:'chat-signals-handoff-source-proof/v1',proof}, {frameId:0},ack=>resolve(!chrome.runtime.lastError&&ack?.ok===true));}catch{resolve(false);}})
     }):null;
   function forwardQueue(tabId,signal){

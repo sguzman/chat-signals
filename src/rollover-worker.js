@@ -4,7 +4,7 @@
  const TYPES=Object.freeze({open:'chat-signals-handoff-open/v1',claim:'chat-signals-handoff-claim/v1',cancel:'chat-signals-handoff-cancel/v1'});
  const exact=(x,keys)=>x&&Object.keys(x).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(x,k));
  const fail=()=>({ok:false});
- function create({broker,colors,evidence,navigation,checkpoint,registered,liveURL,createTab,sourceProof,clock=Date.now}){
+ function create({broker,colors,evidence,navigation,checkpoint,registered,liveURL,createTab,sameContext,sourceProof,clock=Date.now}){
    const attempts=new Map();
    const fields=['type','key','documentToken'];
    async function current(tabId,key,documentToken){
@@ -34,8 +34,8 @@
        const proof={key:request.key,documentToken:request.documentToken,epoch:request.epoch,expiresAt:request.expiresAt,budget:b};
        if(await sourceProof(tabId,proof)!==true)return fail();
        attempts.set(key,request.expiresAt);
-       const target=await createTab(request.url);
-       if(!Number.isSafeInteger(target)||target<0||target===tabId)return fail();
+       const target=await createTab(request.url,tabId);
+       if(!Number.isSafeInteger(target)||target<0||target===tabId||typeof sameContext!=='function'||await sameContext(tabId,target)!==true)return fail();
        const again=await current(tabId,request.key,request.documentToken);
        if(!again||await sourceProof(tabId,proof)!==true)return fail();
        const ok=broker.offer({sourceTab:tabId,targetTab:target,source:src.scope,sourceDocument:request.documentToken,epoch:request.epoch,
@@ -46,7 +46,7 @@
        if(!exact(request,[...fields,'fresh','uiScopeConfirmed','composerSafe'])||
           request.fresh!==true||request.uiScopeConfirmed!==true||request.composerSafe!==true)return fail();
        const binding=broker.binding(tabId);
-       if(!binding)return fail();
+       if(!binding||typeof sameContext!=='function'||await sameContext(binding.sourceTab,tabId)!==true)return fail();
        const dest=await current(tabId,request.key,request.documentToken);
        const sourceSlot=await registered(binding.sourceTab);
        if(!dest||!sourceSlot||sourceSlot.documentToken!==binding.sourceDocument)return fail();
@@ -56,7 +56,7 @@
        // dashboard report. Proof may disappear on navigation or cancellation.
        if(await sourceProof(binding.sourceTab,{key:sourceSlot.key,documentToken:binding.sourceDocument,epoch:binding.epoch,expiresAt:binding.expiresAt,budget:binding.budget})!==true)return fail();
        const final=await current(tabId,request.key,request.documentToken);
-       if(!final||final.scope.chat!==dest.scope.chat||final.scope.kind!==dest.scope.kind||final.scope.scope!==dest.scope.scope)return fail();
+       if(!final||final.scope.chat!==dest.scope.chat||final.scope.kind!==dest.scope.kind||final.scope.scope!==dest.scope.scope||await sameContext(binding.sourceTab,tabId)!==true)return fail();
        const result=broker.claim({sourceTab:binding.sourceTab,targetTab:tabId,sourceDocument:binding.sourceDocument,
          targetDocument:request.documentToken,liveSource:src.scope,destination:dest.scope,explicitClaim:true,
          destinationRegistered:true,destinationFresh:true,uiScopeConfirmed:true,sourcePreserved:true,composerSafe:true});

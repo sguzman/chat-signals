@@ -11,10 +11,10 @@ async function suite(api,brokerAPI,cp,colors,evidence,nav,eq){
  const sourceURL='https://chatgpt.com/g/g-p-synthetic/c/synthetic-source',landing='https://chatgpt.com/g/g-p-synthetic/project',destURL='https://chatgpt.com/g/g-p-synthetic/c/synthetic-destination';
  const sourceDoc='a'.repeat(32),targetDoc='b'.repeat(32),key=url=>colors.hash(colors.identity(url).key);
  const urls={1:sourceURL,2:landing},slots={1:{key:key(sourceURL),documentToken:sourceDoc}};
- let opens=0,proof=true;
+ let opens=0,proof=true,context=true;
  const broker=brokerAPI.create({checkpoint:cp,clock:()=>1000,schedule:()=>1,cancel:()=>{}});
  const worker=api.create({broker,colors,evidence,navigation:nav,checkpoint:cp,registered:async id=>slots[id],
-   liveURL:async id=>urls[id],createTab:async url=>{opens++;urls[2]=url;return 2;},sourceProof:async()=>proof,clock:()=>1000});
+   liveURL:async id=>urls[id],createTab:async (url,id)=>{check(id,1,'source tab context');opens++;urls[2]=url;return 2;},sameContext:async()=>context,sourceProof:async()=>proof,clock:()=>1000});
  const open={type:api.TYPES.open,key:key(sourceURL),documentToken:sourceDoc,url:landing,checkpoint:'synthetic checkpoint',epoch:2,expiresAt:2000,budget:{max:30,used:4,rollovers:0}};
  check((await worker.handle(1,{...open,url:'https://chatgpt.com/'})).ok,false,'wrong scope');
  check((await worker.handle(1,{...open,documentToken:targetDoc})).ok,false,'wrong document');
@@ -27,6 +27,7 @@ async function suite(api,brokerAPI,cp,colors,evidence,nav,eq){
  check((await worker.handle(3,claim)).ok,false,'unbound tab');
  check((await worker.handle(2,{...claim,fresh:false})).ok,false,'historical target');
  check((await worker.handle(2,{...claim,uiScopeConfirmed:false})).ok,false,'UI scope');
+ context=false;check((await worker.handle(2,claim)).ok,false,'changed browser context');context=true;
  proof=false;check((await worker.handle(2,claim)).ok,false,'source revoked');proof=true;
  const r=await worker.handle(2,claim);
  check(r.ok,true,'one review claim');check(r.review.kind,'review-only','no grant');check(r.review.budget.used,4,'original count');
@@ -34,4 +35,4 @@ async function suite(api,brokerAPI,cp,colors,evidence,nav,eq){
  check((await worker.handle(2,claim)).ok,false,'no replay');
  return n;
 }
-test('worker handoff transport gates',async()=>assert.equal(await suite(api,broker,cp,colors,evidence,nav,assert.equal),17));
+test('worker handoff transport gates',async()=>assert.equal(await suite(api,broker,cp,colors,evidence,nav,assert.equal),19));
