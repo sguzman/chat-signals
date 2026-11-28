@@ -89,10 +89,11 @@ try{
      if(await condition())return;
      await tab.page.waitForTimeout(100);
    }
-   throw Error('Timed out: '+description);
+   throw Error('Timed out: '+description+'; HUD='+await status(tab)+'; observer='+await tab.page.evaluate(()=>document.documentElement.dataset.chatSignalsState));
  }
  async function status(tab){return label((await hud(tab)).find(n=>attr(n,'id')==='status')||{children:[]});}
  async function press(tab,name){
+   await tab.page.bringToFront();
    let button;
    await waitFor(tab,async()=>{
      button=(await hud(tab)).find(n=>n.nodeName==='BUTTON'&&label(n)===name);
@@ -100,7 +101,6 @@ try{
    },name+' enabled');
    const {model}=await tab.cdp.send('DOM.getBoxModel',{nodeId:button.nodeId});
    const q=model.content;
-   await tab.page.bringToFront();
    await tab.page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);
  }
  const a=await visit(),b=await visit();
@@ -169,6 +169,7 @@ try{
  assert.deepEqual(await h.page.evaluate(()=>window.syntheticSends),['synthetic handoff request']);
  await h.page.reload();await h.page.waitForSelector('#chat-signals-automation-hud');
  await waitFor(h,async()=> (await status(h)).startsWith('Idle'),'reload idle');
+ await h.page.waitForFunction(()=>['idle','finished'].includes(document.documentElement.dataset.chatSignalsState));
  await press(h,'⚙');
  const labelNode=(await hud(h)).find(n=>n.nodeName==='LABEL'&&label(n)==='Offer context handoff (manual)');
  assert.ok(labelNode,'handoff setting exists');
@@ -179,6 +180,8 @@ try{
  await h.page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);
  await waitFor(h,async()=>worker.evaluate(async()=> (await chrome.storage.local.get('chatSignalsAutomationV1.rolloverOffer'))['chatSignalsAutomationV1.rolloverOffer']===true),'opt-in saved');
  await press(h,'⚙');
+ await waitFor(h,async()=> (await hud(h)).some(n=>attr(n,'id')==='settings'&&attr(n,'hidden')!==null),'settings closed');
+ await h.page.waitForFunction(()=>['idle','finished'].includes(document.documentElement.dataset.chatSignalsState));
  const pageCount=context.pages().length;
  await submitMarker(h);
  await waitFor(h,async()=> (await status(h)).includes('handoff available'),'manual offer visible');
