@@ -12,7 +12,15 @@ for(const p of ['README.md','AGENTS.md','docs/AUTOPSY.md','docs/SOURCES.md',
  'src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
  assert.ok(fs.existsSync(path.join(root,p)),'missing '+p);
 }
-for(const p of ['src/content.js','src/state.js','src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
+const automation=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts'].map(name=>'src/automation-'+name+'.js');
+for(const p of [...automation,'tests/automation-browser.html','scripts/automation-browser-check.cjs'])
+ assert.ok(fs.existsSync(path.join(root,p)),'missing '+p);
+const loaded=source.content_scripts[0].js;
+assert.ok(loaded.every(p=>fs.existsSync(path.join(root,p))),'manifest points to missing source');
+const wired=automation.filter(p=>loaded.includes(p));
+assert.ok(wired.length===0||wired.length===automation.length,'partial automation activation');
+if(wired.length)assert.ok(automation.every(p=>loaded.indexOf(p)<loaded.indexOf('src/content.js')),'automation must precede owner');
+for(const p of [...automation,'src/content.js','src/state.js','src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
  const s=fs.readFileSync(path.join(root,p),'utf8');
  assert.doesNotMatch(s,/\b(?:eval|new Function)\s*\(/);
  assert.doesNotMatch(s,/\bsetInterval\s*\(/);
