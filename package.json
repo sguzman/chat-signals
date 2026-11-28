@@ -1,6 +1,6 @@
 {
   "name": "chat-signals",
-  "version": "0.3.13",
+  "version": "0.4.0",
   "private": true,
   "description": "ChatGPT tab state evidence and color identity",
   "scripts": {

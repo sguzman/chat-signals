@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Chat Signals",
-  "version": "0.3.13",
-  "description": "Evidence-aware ChatGPT tab state and perceptual color identity.",
+  "version": "0.4.0",
+  "description": "ChatGPT tab state, conversation identity and explicitly armed automation.",
   "permissions": [
     "storage",
     "notifications"
@@ -26,6 +26,15 @@
         "src/alerts.js",
         "src/chime.js",
         "src/queue-publisher.js",
+        "src/automation-core.js",
+        "src/automation-settings.js",
+        "src/automation-hud.js",
+        "src/automation-observer.js",
+        "src/automation-controller.js",
+        "src/automation-dom.js",
+        "src/automation-runtime.js",
+        "src/automation-bridge.js",
+        "src/automation-alerts.js",
         "src/content.js"
       ],
       "run_at": "document_idle",

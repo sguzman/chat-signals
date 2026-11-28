@@ -7,7 +7,7 @@
   if(!color||!state)return;
   const owner={dispose};globalThis.__chatSignalsOwner=owner;
   const tracker=state.create();
-  // Optional integration: absent from release manifest until browser QA gates are ready.
+  // Native automation is optional at runtime and never armed on load.
   let automationBridge=null;
   const eventAlerts=globalThis.ChatSignalsAlerts?.create();
   // Brief recoverable connection notices should not produce desktop alerts.

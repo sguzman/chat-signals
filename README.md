@@ -2,7 +2,7 @@
 
 A Firefox-first, cross-browser WebExtension for observing the **state of a ChatGPT conversation** and representing its identity and state in the browser tab. This is a new implementation, not a relocation of the legacy extension.
 
-**Current status:** initial bootstrap, not a proven live-site release. The first milestone is a conservative state observer, stable per-conversation OKLab-based color favicon, and an emoji title prefix. State understanding, confidence and evidence come before alerts or additional decoration.
+**Current status:** v0.4.0 development candidate with native, explicitly armed Auto Continue. Synthetic Firefox/Chromium and staged installed Chromium automation tests passed before manifest activation; authenticated Firefox QA remains pending. Do not retire the legacy userscript yet.
 
 ## Scope
 
@@ -15,6 +15,7 @@ A Firefox-first, cross-browser WebExtension for observing the **state of a ChatG
 
 ## Documents
 
+- [Automation roadmap and verification](docs/AUTOMATION-ROADMAP.md): native Auto Continue, session rollover, recovery, dashboard and migration gates.
 - [Historical failure autopsy](docs/AUTOPSY.md): symptoms, evidence, causes known or unknown, counterexamples and regression gates.
 - [State and evidence model](docs/STATE-MODEL.md): observer boundaries, transition semantics, unresolved cases.
 - [Detailed observability roadmap](docs/OBSERVABILITY.md): additional chat-state dimensions, evidence discipline, and Viewsource-backed research targets.
@@ -29,8 +30,8 @@ Firefox Release requires a Mozilla-signed add-on. No listing in the public add-o
 
 1. Update local checkout of `main`: `git pull --ff-only`.
 2. From the repo root, package **only required extension files**, preserving directory paths:
-   `bsdtar -a -cf chat-signals-0.3.13.zip manifest.json src icons`.
-   Verify the entries with `bsdtar -tf chat-signals-0.3.13.zip`: `manifest.json` must be at the archive root and JavaScript entries must retain their `src/` prefixes (including `src/background.js` and `src/content.js`). Do **not** use `python3 -m zipfile -c` for this archive: it flattens paths and causes missing-script errors. `bsdtar` is supplied by Arch's `libarchive` package and retains the `src/` directory.
+   `bsdtar -a -cf chat-signals-0.4.0.zip manifest.json src icons`.
+   Verify the entries with `bsdtar -tf chat-signals-0.4.0.zip`: `manifest.json` must be at the archive root and JavaScript entries must retain their `src/` prefixes (including `src/background.js` and `src/content.js`). Do **not** use `python3 -m zipfile -c` for this archive: it flattens paths and causes missing-script errors. `bsdtar` is supplied by Arch's `libarchive` package and retains the `src/` directory.
 3. Sign into [Mozilla Add-ons Developer Hub](https://addons.mozilla.org/developers/) and submit a new add-on. Select **On your own** (unlisted / self-distribution), not **On this site**. Upload the generated ZIP and follow the validation/signing steps.
 4. When signing is complete, download the **signed XPI** from the add-on's version page in the Developer Hub. **Do not** rename the unsigned ZIP to XPI and expect Firefox Release to accept it.
 5. In the Firefox profile where Chat Signals will live, open `about:addons`, click the gear icon, select **Install Add-on From File**, select the signed XPI and accept permissions. Remove the temporary Chat Signals instance first if installing into the same spare profile.
@@ -134,3 +135,7 @@ Previously only conversation favicon colors were persisted; the in-memory respon
 On registration, the page waits for the stored snapshot before publishing a fresh title, rather than briefly painting a fabricated ⚪. A restored terminal result (including an unread 🔔) remains a last-known state without replaying desktop alerts or sounds. A previously generating or submitted response without a currently visible Stop control is restored as 🔎 verifying rather than falsely claiming ongoing work; a live Stop control or explicit failure notice takes precedence. A foreground tab may acknowledge restored 🔔 as ✅. New user submissions replace the restored historical state. Unloaded tabs cannot run the content script, and tab-ID reuse across a browser restart cannot be treated as reliable state continuity.
 
 **Migration limit:** v0.3.12 did not save prior response snapshots, so the first update cannot recover states already lost in an earlier extension reload. Later reloads can recover observations saved by v0.3.13. Unit and synthetic browser fixtures do not substitute for live Firefox testing.
+
+### v0.4.0 — Native Auto Continue development candidate
+
+The native HUD replaces the standalone Auto Continue workflow in a spare-profile test only. Disable the legacy Auto Continue userscript in that profile, load the temporary add-on, open a disposable existing conversation, set the send budget to two, and explicitly press Start before sending a fresh prompt. The HUD accepts final standalone status markers and adaptive WAITING durations from one second to 24 hours. Existing drafts, attachments, ambiguous completion, navigation, manual interference and uncertain delivery stop the run; reload never rearms. A per-conversation lock prevents simultaneous native runs. Preferences stay in extension-local storage. No new permissions or transcript persistence. Session rollover, dashboard and other userscript migration are not part of this candidate. Keep the production installation and legacy script untouched until spare-profile QA. The staged installed Chromium test and dual-engine DOM fixtures passed at 778995c; the activated manifest itself must pass CI before the candidate is ready for human QA.
