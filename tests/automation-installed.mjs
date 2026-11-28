@@ -58,6 +58,11 @@ send.addEventListener('click',()=>{
  }else if(dualMain&&window.syntheticSends.length===1){
    const landmark=document.createElement('main');landmark.textContent='Other landmark';document.body.prepend(landmark);
    history.replaceState({},'', '/c/synthetic-dualmain-chat');
+   // The assigned composer uses the alternate editor attributes and
+   // coexists with an inactive hidden composer, rather than a fixed ID.
+   const form=editor.closest('form');form.setAttribute('data-chatgpt-composer','');
+   editor.removeAttribute('id');editor.setAttribute('role','textbox');editor.setAttribute('data-composer-markdown','');
+   const inactive=form.cloneNode(true);inactive.hidden=true;form.after(inactive);
  }else if(mismatched&&window.syntheticSends.length===1){
    history.replaceState({},'', '/g/g-p-otherqa/c/synthetic-mismatch');
  }else if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'){
@@ -82,7 +87,8 @@ send.addEventListener('click',()=>{
    assistant.dataset.contentSearchUnitKey='synthetic-pair-'+n+':assistant';
    const userCopy=document.createElement('button');userCopy.type='button';userCopy.setAttribute('aria-label','Copy');userCopy.textContent='User copy';
    pair.append(user,userCopy,assistant);turns.append(pair);u.remove();a.remove();
-   assistant.querySelector('.markdown').setAttribute('data-dil-response','');
+   const render=assistant.querySelector('.markdown');render.setAttribute('data-dil-response','');
+   const body=document.createElement('div');body.setAttribute('data-response-body','');render.replaceWith(body);body.append(render);
  }
  const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop';document.querySelector('form').append(stop);
  setTimeout(()=>{

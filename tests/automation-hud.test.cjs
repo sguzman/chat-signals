@@ -65,6 +65,9 @@ async function suite(settings,hud,assert){
   eq(hud.presentation({phase:'stopped',reason:'private exception content'},false).guidance.includes('private'),false,'fixed fallback only');
   eq(hud.presentation({phase:'stopped',reason:'send-uncertain'},true).guidance,'','legacy conflict overrides diagnostics');
   eq(hud.presentation({phase:'active'},false).guidance,'','no active guidance');
+  eq(hud.presentation({phase:'armed',newChat:true,newChatAssigned:true,newChatCheck:'user-identity'},false).detail,'Armed — verifying first user turn — Current user identity not resolved','specific first-turn predicate');
+  eq(hud.presentation({phase:'stopped',reason:'new-chat-evidence-timeout',newChatCheck:'epoch'},false).detail,'Automation stopped: First reply ownership could not be verified — First response epoch not established','preserve timeout predicate');
+  eq(hud.presentation({phase:'armed',newChat:true,newChatAssigned:true,newChatCheck:'private content'},false).detail,'Armed — verifying first user turn','fixed diagnostics only');
   return count;
 }
 test('native HUD preferences and presentation',async()=>{assert.ok(await suite(settings,hud,assert.equal)>=40);});

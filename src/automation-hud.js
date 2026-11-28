@@ -57,6 +57,9 @@
     'BLOCKED':['Project blocked','Resolve the blocker before starting again.'],
     'CONTEXT_LIMIT':['Context handoff required','Use the verified handoff offer if available, otherwise prepare a checkpoint manually.']
   });
+  const firstTurnChecks=Object.freeze({
+    'live-snapshot':'Live snapshot unavailable',notice:'Site notice present',historical:'Historical response evidence',epoch:'First response epoch not established','user-identity':'Current user identity not resolved'
+  });
   function diagnostic(reason){
     return Object.prototype.hasOwnProperty.call(recovery,reason)?recovery[reason]:null;
   }
@@ -82,6 +85,8 @@
     if(!blocked&&phase==='stopped'&&snapshot.handoff===true){
       if(['CONTEXT_LIMIT','observer-limit'].includes(reason))detail+=' — handoff available';
     }
+    if(!blocked&&((phase==='armed'&&snapshot.newChatAssigned===true)||(phase==='stopped'&&reason==='new-chat-evidence-timeout'))&&Object.prototype.hasOwnProperty.call(firstTurnChecks,snapshot.newChatCheck))
+      detail+=' — '+firstTurnChecks[snapshot.newChatCheck];
     const guidance=phase==='stopped'&&!blocked?(advice?.[1]||(reason==='stopped'?'':'Inspect the latest response and draft before starting again. No automatic retry.')):'';
     return Object.freeze({detail,guidance,canStart:!blocked&&!active&&phase!=='unavailable',canStop:active,active});
   }

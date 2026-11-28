@@ -12,7 +12,8 @@
      if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
      if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
      if(!newChat)return false;
-     newChat=null;metadataView={phase:'stopped',reason};show();refreshMetadata();return true;
+     const newChatCheck=reason==='new-chat-evidence-timeout'?metadataView.newChatCheck:null;
+     newChat=null;metadataView={phase:'stopped',reason,newChatCheck};show();refreshMetadata();return true;
    }
    function newChatDeadline(ms){
      if(newChatTimer!==null)win.clearTimeout(newChatTimer);
@@ -86,14 +87,21 @@
      newChat.stage='assigned';newChat.target=root.ChatSignalsColor.identity(url)?.key;newChatDeadline(30000);
      metadataView={phase:'armed',count:0,max:newChat.prefs.max,newChat:true,newChatAssigned:true};show();return true;
    }
+   function firstTurnPending(check){
+     if(metadataView.newChatCheck===check)return;
+     metadataView={...metadataView,newChatCheck:check};show();
+   }
    function startAssignedNewChat(){
      if(!newChat||newChat.stage!=='assigned')return;
      if(root.ChatSignalsColor.identity(win.location.href)?.key!==newChat.target||legacy()){cancelNewChat('identity-changed');return;}
      const s=read();
-     if(!s||s.notice||s.evidence.historical||s.evidence.epoch!==1)return;
+     if(!s){firstTurnPending('live-snapshot');return;}
+     if(s.notice){firstTurnPending('notice');return;}
+     if(s.evidence.historical){firstTurnPending('historical');return;}
+     if(s.evidence.epoch!==1){firstTurnPending('epoch');return;}
      if(!['submitted','generating','verifying','finished'].includes(s.evidence.phase)){cancelNewChat('new-chat-unsafe');return;}
      const main=owner.live()?.main;
-     if(!s.evidence.user)return;
+     if(!s.evidence.user){firstTurnPending('user-identity');return;}
      const first=DOM.firstUser(main);
      if(!first||first!==s.evidence.user){cancelNewChat('new-chat-unsafe');return;}
      const prefs=newChat.prefs;
