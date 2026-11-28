@@ -1,0 +1,34 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const api=require('../src/rollover-checkpoint.js');
+function suite(api,eq){
+ let count=0;const check=(a,b,l)=>{eq(a,b,l);count++};
+ check(api.prepare('  synthetic checkpoint\r\nstep two  '),'synthetic checkpoint\nstep two','normalize explicit text');
+ check(api.prepare(' '),null,'empty');
+ check(api.prepare(null),null,'not text');
+ check(api.prepare('a'.repeat(4097)),null,'bound');
+ check(api.prepare('a'.repeat(4096)).length,4096,'limit');
+ check(api.prepare('a\u0000b'),null,'control characters');
+ check(api.prompt('synthetic checkpoint').endsWith('synthetic checkpoint'),true,'prompt retains supplied checkpoint');
+ check(api.prompt('a'.repeat(4096)).length<=api.MAX_PROMPT,true,'prompt bound');
+ let now=1000;const vault=api.create({clock:()=>now});
+ check(vault.set('synthetic checkpoint'),false,'explicit input required');
+ check(vault.set('synthetic checkpoint',{explicitInput:true}),true,'accepted');
+ check(vault.available(),true,'available');
+ check(vault.set('replacement',{explicitInput:true}),false,'immutable checkpoint');
+ check(vault.take({confirmed:true}),null,'transaction required');
+ check(vault.take({transactionCommitted:true}),null,'confirmation required');
+ check(vault.preview().endsWith('synthetic checkpoint'),true,'preview exact');
+ check(vault.take({confirmed:true,transactionCommitted:true}).endsWith('synthetic checkpoint'),true,'one use');
+ check(vault.preview(),null,'cleared');
+ check(vault.take({confirmed:true,transactionCommitted:true}),null,'no replay');
+ check(vault.set('again',{explicitInput:true}),false,'no reuse');
+ const expired=api.create({clock:()=>now});expired.set('synthetic',{explicitInput:true});now+=120000;
+ check(expired.available(),false,'expiration');check(expired.preview(),null,'expired no preview');
+ check(expired.take({confirmed:true,transactionCommitted:true}),null,'expired no transfer');
+ const cancelled=api.create({clock:()=>now});cancelled.set('synthetic',{explicitInput:true});cancelled.clear();
+ check(cancelled.available(),false,'cancelled');check(cancelled.preview(),null,'cancelled preview');
+ check(api.create({clock:()=>now,ttl:120001}).set('synthetic',{explicitInput:true}),false,'maximum lifetime');
+ return count;
+}
+test('bounded ephemeral user checkpoint',()=>assert.equal(suite(api,assert.equal),25));
