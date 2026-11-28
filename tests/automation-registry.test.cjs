@@ -1,0 +1,41 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const registry=require('../src/automation-registry.js');
+const publisher=require('../src/automation-publisher.js');
+const metadata=require('../src/automation-metadata.js');
+function suite(registry,publisher,metadata,eq){
+ let n=0;const check=(a,b,l)=>{eq(a,b,l);n++};
+ let now=200000;const key='a'.repeat(16),documentToken='b'.repeat(32),slots={7:{key,documentToken,hex:'#abcdef'}};
+ const sent=[],p=publisher.create({metadata,clock:()=>now,send:x=>sent.push(x)});
+ const idle={phase:'idle'},active={phase:'active',count:1,max:5};
+ check(p.publish(idle,1),true,'first idle');
+ check(p.publish(idle,1),false,'idle dedup');
+ now+=60000;check(p.publish(idle,1),false,'no idle heartbeat');
+ check(p.publish(active,1),true,'transition');
+ check(p.publish(active,1),false,'active dedup');
+ now+=29999;check(p.publish(active,1),false,'heartbeat bounded');
+ now++;check(p.publish(active,1),true,'heartbeat');
+ check(sent.at(-1).sequence,3,'monotone sequence');
+ const req=state=>({type:metadata.INTERNAL,key,documentToken,state});
+ const accept=(request,identity=key)=>registry.accept(slots,7,request,identity,now,metadata);
+ check(accept(req(sent.at(-1))),true,'registered update');
+ check(accept(req(sent[1])),false,'out of order');
+ check(accept(req(sent.at(-1))),false,'duplicate');
+ check(accept({...req(sent.at(-1)),documentToken:'c'.repeat(32)}),false,'wrong document');
+ check(accept(req(sent.at(-1)),'c'.repeat(16)),false,'wrong route');
+ check(accept({...req(sent.at(-1)),text:'synthetic'}),false,'extra envelope');
+ let row=registry.list(slots,now,metadata)[0];
+ check(row.phase,'active','live phase');check(row.lease,true,'reported lease');check(row.count,1,'count');
+ check('documentToken' in row,false,'hide document token');check('sequence' in row,false,'hide sequence');
+ now+=120001;row=registry.list(slots,now,metadata)[0];check(row.phase,'unknown','stale phase');check(row.lease,false,'stale lease');check(row.count,null,'stale count');
+ check(p.publish(idle,2),true,'new route scope');
+ check(sent.at(-1).sequence,1,'sequence reset');
+ check(p.publish(active,1),false,'old scope rejected');
+ check(accept(req(sent.at(-1))),true,'new scope accepted');
+ check(registry.list(slots,now,metadata)[0].phase,'idle','new scope disarmed');
+ for(let i=8;i<270;i++){slots[i]={key,documentToken};registry.accept(slots,i,req(sent.at(-1)),key,now,metadata);}
+ check(registry.list(slots,now,metadata).length,256,'bounded registry');
+ check(Object.keys(slots).length,263,'color slots preserved');
+ return n;
+}
+test('bounded registered metadata and publisher lifecycle',()=>assert.equal(suite(registry,publisher,metadata,assert.equal),29));
