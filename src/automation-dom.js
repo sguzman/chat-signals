@@ -8,7 +8,7 @@
   const RENDER='[data-dil-response],.markdown';
   const EDITOR='#prompt-textarea[contenteditable="true"],[data-testid="prompt-textarea"][contenteditable="true"],[contenteditable="true"][data-composer-markdown]';
   const SEND='button[data-testid="send-button"],button[data-testid="composer-submit-button"],button[aria-label="Send prompt" i],button[aria-label="Send message" i],button[aria-label="Send" i]';
-  const ATTACH='[data-testid*="attachment"],[data-testid*="file-preview"],[data-testid*="upload-progress"],[data-composer-attachment],[aria-busy="true"]';
+  const ATTACH='[data-testid*="attachment-preview"],[data-testid*="attachment-chip"],[data-testid*="file-preview"],[data-testid*="upload-progress"],[data-composer-attachment],[aria-busy="true"]';
   const LEGACY='chatgpt-auto-continue-v1';
   const emptyPair=()=>Object.freeze({user:null,assistant:null,afterUser:false,body:null});
   const visible=el=>!!(el?.isConnected&&el.getClientRects().length);
@@ -96,14 +96,17 @@
   }
   function classifyBlocks(body,styleOf){
     if(!body?.isConnected||typeof styleOf!=='function')return null;
+    const rendered=body.host||body;
+    const css=styleOf(rendered);
+    if(rendered.matches?.('[hidden],[aria-hidden="true"]')||css.display==='none'||css.visibility!=='visible')return null;
     const blocks=[];
     const neutral='SPAN';
     const forbidden='[hidden],[aria-hidden="true"],[role],[contenteditable],a,code,pre,blockquote,strong,b,em,i,s,del,mark';
     let budget=2048;
     function markerText(el){
       let value='',remaining=80;
+      if(el.childNodes.length>128||el.matches(forbidden)||el.shadowRoot)return null;
       const stack=[...el.childNodes].reverse();
-      if(stack.length>128)return null;
       while(stack.length){
         if(--budget<0)return null;
         const n=stack.pop();
