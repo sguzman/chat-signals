@@ -18,3 +18,24 @@ jobs:
       - run: npx playwright install --with-deps firefox chromium
       - run: node tests/browser-smoke.mjs
       - run: node tests/extension-installed.mjs
+      - name: Package unsigned QA candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p qa-artifact
+          git archive --format=zip --output=qa-artifact/chat-signals-0.4.0.zip HEAD manifest.json dashboard.html src icons LICENSE
+          unzip -t qa-artifact/chat-signals-0.4.0.zip
+          unzip -Z1 qa-artifact/chat-signals-0.4.0.zip | grep -x manifest.json
+          unzip -Z1 qa-artifact/chat-signals-0.4.0.zip | grep -x dashboard.html
+          unzip -Z1 qa-artifact/chat-signals-0.4.0.zip | grep -x src/background.js
+          unzip -Z1 qa-artifact/chat-signals-0.4.0.zip | grep -x src/content.js
+          unzip -Z1 qa-artifact/chat-signals-0.4.0.zip | grep -x src/dashboard.js
+          cp docs/QA-0.4.0.md qa-artifact/QA.md
+          git rev-parse HEAD > qa-artifact/COMMIT
+          (cd qa-artifact && sha256sum chat-signals-0.4.0.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: chat-signals-qa
+          path: qa-artifact/
+          if-no-files-found: error
+          retention-days: 30

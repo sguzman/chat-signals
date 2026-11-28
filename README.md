@@ -2,7 +2,7 @@
 
 A Firefox-first, cross-browser WebExtension for observing the **state of a ChatGPT conversation** and representing its identity and state in the browser tab. This is a new implementation, not a relocation of the legacy extension.
 
-**Current status:** v0.4.0 development candidate with native, explicitly armed Auto Continue. Synthetic Firefox/Chromium and staged installed Chromium automation tests passed before manifest activation; authenticated Firefox QA remains pending. Do not retire the legacy userscript yet.
+**Current status:** v0.4.0 QA candidate in preparation. Native Auto Continue, dashboard, review-only context handoff and three optional convenience controls have passed synthetic installed Chromium tests at 628ba3f. Latest browser-context safeguard and packaging gates must pass before spare-profile Firefox testing. No signed release; do not retire legacy scripts.
 
 ## Scope
 
@@ -11,11 +11,16 @@ A Firefox-first, cross-browser WebExtension for observing the **state of a ChatG
 - **Display:** a small state emoji prefix on the tab title. A narrowly bounded observer of the existing title element can restore an active emoji after ChatGPT overwrites the title; it never changes the observed response state.
 - **Event alerts:** confirmed completion, connection interruption, response/conversation failure, and conversation-length limit produce distinct short sounds and desktop notification categories. Routine states and 🔔 unread → ✅ viewed remain silent. Notifications never include chat text or titles. Browser audio may be blocked, especially in background tabs.
 - **Optional Chat Queue bridge (unreleased):** publishes only versioned phase, epoch, route and freshness metadata through Firefox-attested extension messaging. Missing Queue never disrupts Signals, and no transcript or draft text is shared. Source-to-consumer delivery has passed a disposable Firefox two-addon synthetic-site test; real authenticated ChatGPT behavior remains unverified.
-- **Later:** detailed state evidence and transitions, robust recovery, diagnostics export with strict privacy controls, and Viewsource-informed instrumentation.
+- **Automation:** explicitly armed continuation, bounded sends, adaptive waits, conversation locks and stop-on-uncertainty recovery.
+- **Dashboard:** browser toolbar popup with registered-tab counts, countdowns, focus and stop-only Pause all.
+- **Optional tools:** current-message navigation, native block Copy and clipboard-to-text attachment (independently disabled by default).
+- **Context handoff (review only):** explicit checkpoint, source preserved, same-project destination verification where possible. No automatic submission or rearm. Full-chat export remains in the separate userscript.
 
 ## Documents
 
+- [QA checklist](docs/QA-0.4.0.md): temporary install, test prompts, expected outcomes and known limitations.
 - [Automation roadmap and verification](docs/AUTOMATION-ROADMAP.md): native Auto Continue, session rollover, recovery, dashboard and migration gates.
+- [Convenience-tool migration](docs/QOL-MIGRATION.md): implemented controls and remaining parity boundaries.
 - [Historical failure autopsy](docs/AUTOPSY.md): symptoms, evidence, causes known or unknown, counterexamples and regression gates.
 - [State and evidence model](docs/STATE-MODEL.md): observer boundaries, transition semantics, unresolved cases.
 - [Detailed observability roadmap](docs/OBSERVABILITY.md): additional chat-state dimensions, evidence discipline, and Viewsource-backed research targets.
@@ -30,8 +35,8 @@ Firefox Release requires a Mozilla-signed add-on. No listing in the public add-o
 
 1. Update local checkout of `main`: `git pull --ff-only`.
 2. From the repo root, package **only required extension files**, preserving directory paths:
-   `bsdtar -a -cf chat-signals-0.4.0.zip manifest.json src icons`.
-   Verify the entries with `bsdtar -tf chat-signals-0.4.0.zip`: `manifest.json` must be at the archive root and JavaScript entries must retain their `src/` prefixes (including `src/background.js` and `src/content.js`). Do **not** use `python3 -m zipfile -c` for this archive: it flattens paths and causes missing-script errors. `bsdtar` is supplied by Arch's `libarchive` package and retains the `src/` directory.
+   `git archive --format=zip --output=chat-signals-0.4.0.zip HEAD manifest.json dashboard.html src icons LICENSE`.
+   Verify the entries with `unzip -t chat-signals-0.4.0.zip` and `unzip -l chat-signals-0.4.0.zip`: `manifest.json` and `dashboard.html` must be at the archive root and JavaScript entries must retain their `src/` prefixes (including `src/background.js` and `src/content.js`). Do **not** use `python3 -m zipfile -c` for this archive: it flattens paths and causes missing-script errors. `bsdtar` is supplied by Arch's `libarchive` package and retains the `src/` directory.
 3. Sign into [Mozilla Add-ons Developer Hub](https://addons.mozilla.org/developers/) and submit a new add-on. Select **On your own** (unlisted / self-distribution), not **On this site**. Upload the generated ZIP and follow the validation/signing steps.
 4. When signing is complete, download the **signed XPI** from the add-on's version page in the Developer Hub. **Do not** rename the unsigned ZIP to XPI and expect Firefox Release to accept it.
 5. In the Firefox profile where Chat Signals will live, open `about:addons`, click the gear icon, select **Install Add-on From File**, select the signed XPI and accept permissions. Remove the temporary Chat Signals instance first if installing into the same spare profile.
@@ -69,7 +74,7 @@ The chimes are synthesized inside the extension; no external sound files or chan
 
 **After updating the development extension**, Firefox may require accepting the new `notifications` permission, and a page reload may be needed for the new content script.
 
-Run `npm run check` for dependency-free unit/safety tests. CI tests the observer on synthetic Firefox and Chromium pages, and separately loads the **actual unpacked extension** with its Manifest V3 background worker in a disposable Chromium profile. Firefox add-on manifest lint also runs. These checks do **not** demonstrate installed-extension behavior in Firefox or authenticated live ChatGPT compatibility; those remain the purpose of spare-profile dogfooding.
+Run `node scripts/check.cjs && node --test tests/*.test.cjs` for dependency-free unit/safety tests. CI tests the observer on synthetic Firefox and Chromium pages, and separately loads the **actual unpacked extension** with its Manifest V3 background worker in a disposable Chromium profile. Firefox add-on manifest lint also runs. These checks do **not** demonstrate installed-extension behavior in Firefox or authenticated live ChatGPT compatibility; those remain the purpose of spare-profile dogfooding.
 
 ## Status and limits
 
@@ -136,6 +141,6 @@ On registration, the page waits for the stored snapshot before publishing a fres
 
 **Migration limit:** v0.3.12 did not save prior response snapshots, so the first update cannot recover states already lost in an earlier extension reload. Later reloads can recover observations saved by v0.3.13. Unit and synthetic browser fixtures do not substitute for live Firefox testing.
 
-### v0.4.0 — Native Auto Continue development candidate
+### v0.4.0 — Consolidated automation QA candidate
 
-The native HUD replaces the standalone Auto Continue workflow in a spare-profile test only. Disable the legacy Auto Continue userscript in that profile, load the temporary add-on, open a disposable existing conversation, set the send budget to two, and explicitly press Start before sending a fresh prompt. The HUD accepts final standalone status markers and adaptive WAITING durations from one second to 24 hours. Existing drafts, attachments, ambiguous completion, navigation, manual interference and uncertain delivery stop the run; reload never rearms. A per-conversation lock prevents simultaneous native runs. Preferences stay in extension-local storage. No new permissions or transcript persistence. Session rollover, dashboard and other userscript migration are not part of this candidate. Keep the production installation and legacy script untouched until spare-profile QA. The staged installed Chromium test and dual-engine DOM fixtures passed at 778995c; the activated manifest itself must pass CI before the candidate is ready for human QA.
+Native Auto Continue, shared session registry, recovery, toolbar dashboard and three optional convenience tools. Context handoff supports review-only checkpoint delivery where project and browser context are verified; automatic resumption and lineage are not implemented. Full-chat copying remains separate. The candidate is intentionally unsigned and not a production replacement until [spare-profile QA](docs/QA-0.4.0.md) passes. CI publishes a verified-path ZIP after synthetic browser tests pass. No new extension permissions.

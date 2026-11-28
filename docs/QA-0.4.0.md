@@ -1,0 +1,63 @@
+# Chat Signals 0.4.0 — spare-profile acceptance
+
+## Before testing
+
+Use a separate Firefox QA profile and disposable conversations only. Keep production add-ons and Script Monkey unchanged. Disable the legacy Auto-Continue HUD, old tab-signal extension, and the three corresponding convenience userscripts **in the QA profile only**. Keep Copy Entire Chat separate; it has no replacement in this candidate.
+
+Download the **chat-signals-qa** artifact from the successful Synthetic browser smoke run for the candidate commit, unzip the outer artifact and then the contained extension ZIP. Verify SHA256SUMS in the outer artifact (sha256sum -c SHA256SUMS). Alternatively, from a clean checkout of that exact commit:
+
+```sh
+git archive --format=zip --output=chat-signals-0.4.0.zip HEAD manifest.json dashboard.html src icons LICENSE
+unzip -t chat-signals-0.4.0.zip
+```
+
+Open `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on, select the extracted manifest.json. Open new ChatGPT tabs after installation. No signing or permanent installation required. The package is unsigned. If the toolbar button is hidden, pin it from the Extensions menu.
+
+## Batch acceptance
+
+Record PASS / FAIL / NOT AVAILABLE for each numbered test. Stop immediately if a duplicate or unintended message is submitted. For failures provide only neutral symptom, browser version and test number; never include private chat content, tokens or URLs.
+
+| ID | Test | Expected |
+| --- | --- | --- |
+| A1 | Open an existing disposable chat, reload | Existing color/title behavior; HUD idle, no sends |
+| A2 | Set max automatic sends=2, delay=3s, default wait=1min. Start and manually send prompt below | One automatic continue, then ALL_DONE stop |
+| A3 | Arm the same conversation in a second tab | Second run denied; first retains ownership |
+| A4 | Arm, send a fresh waiting prompt, Stop before countdown | No automatic continue after Stop |
+| A5 | While waiting, type a draft or attach a file | Stops; draft/file not changed, no send |
+| A6 | Reload or navigate while armed/waiting | Disarmed; no automatic restart |
+| A7 | Fresh final malformed or duplicate marker | Stops rather than guessing |
+| A8 | Finish a response in background | Existing completion indicators and notifications; no repeat on viewing |
+| D1 | Open toolbar dashboard with two registered chats | Rows, counts, progress and tab identities; Refresh updates |
+| D2 | Focus one row | Existing tab activated; no new tab |
+| D3 | Pause all during a wait | Confirmed inactive acknowledgements; no later extension sends; already-generating site replies may finish |
+| Q1 | Enable message navigation in gear settings | Previous/Next move to mounted turn starts; no automatic scroll |
+| Q2 | Enable sticky copy; use a long code block | Copy visible block requests native Copy; verify clipboard manually |
+| Q3 | Enable clipboard attachment, copy neutral text, click Attach clipboard as .txt | Unique file chip if compatible input available; draft preserved; no submission |
+| H1 | Enable manual context handoff, arm disposable existing project chat and send context prompt below | Stops and offers checkpoint; no new tab until explicit action |
+| H2 | Enter neutral checkpoint, prepare, copy, open same-project destination | Source preserved; verify scope and no automatic submission; if browser context unverifiable use manual copy/open |
+| H3 | Inspect newly opened chat before typing/sending | Is there an assigned conversation ID before the first message? Record only yes/no/unknown, never the URL or ID. No checkpoint auto-submission |
+| H4 | Navigate away or reload source after an offer | Offer revoked; cannot receive stale checkpoint |
+| H5 | Encounter genuine length/usage/error notices only if they occur naturally | Confirmed length may offer review; ambiguous/account/usage errors do not trigger automatic navigation. Do not intentionally exhaust account limits |
+
+### Neutral prompts
+
+A2: `For this disposable automation test, reply with one short neutral sentence, followed by a separate final plain-text paragraph containing exactly [[CONTINUE]]. When the next user message is continue, reply with a short neutral sentence followed by [[ALL_DONE]] as a separate final plain-text paragraph. Do not use a code block or quotes for the markers.`
+
+A4/A5: `Reply with one short neutral sentence followed by a separate final plain-text paragraph containing exactly [[WAITING: 30s]].`
+
+A7: `Reply with two separate final plain-text paragraphs, each containing [[CONTINUE]].`
+
+H1: `Reply with one short neutral sentence followed by a separate final plain-text paragraph containing exactly [[CONTEXT_LIMIT]].`
+
+Use neutral checkpoints such as `Synthetic QA project: next step is verify the dashboard.`
+
+## Known limits and stop conditions
+
+- Installed synthetic Chromium tests are not authenticated Firefox parity. The QA candidate remains opt-in and requires explicit Start.
+- Automatic context rollover/resumption and cross-session lineage are not delivered. Review transfer requires verified project, assigned destination and matching browser context. In Firefox the browser may not expose cookie-store identity without additional permissions; the feature then declines transfer. Copy the checkpoint manually, open the intended chat yourself, and do not rearm until reviewed.
+- Full-chat export remains separate because existing project privacy requirements exclude transcript harvesting and private API authentication. The candidate does not claim complete userscript replacement.
+- Navigation and sticky Copy initially live in the HUD, not the separate legacy floating overlays. Virtualized turns, shadow-rendered writing blocks and real-site selector parity may be incomplete.
+- Clipboard attachment is limited to 1 MiB and one compatible mounted empty composer file input; permission denial or missing inputs fail without a fallback upload. Check the file chip before sending; uncertain delivery must not be blindly retried.
+- No new permissions, no production install, no automated retirement of legacy scripts.
+
+Acceptance is not complete until the human QA results are recorded and outstanding rollover/export scope is resolved. Do not publish a signed release based on synthetic tests alone.
