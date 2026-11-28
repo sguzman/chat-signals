@@ -267,9 +267,37 @@
       });
     });
   }
+  async function focusRegistered(request){
+    const {tabId,key}=request;
+    if(Object.keys(request).length!==3||!Number.isSafeInteger(tabId)||tabId<0||
+       !/^[a-f0-9]{16}$/.test(key||''))return {ok:false};
+    const slot=(await get())[String(tabId)];
+    if(!slot?.automation||slot.key!==key)return {ok:false};
+    return new Promise(resolve=>{
+      try{chrome.tabs.get(tabId,tab=>{
+        if(chrome.runtime.lastError||!tab?.url||!Number.isInteger(tab.windowId))return resolve({ok:false});
+        let url;try{url=new URL(tab.url);}catch{return resolve({ok:false});}
+        const identity=url.origin==='https://chatgpt.com'&&colors.identity(url.href);
+        if(!identity||colors.hash(identity.key)!==key)return resolve({ok:false});
+        try{
+          chrome.tabs.update(tabId,{active:true},updated=>{
+            if(chrome.runtime.lastError||!updated)return resolve({ok:false});
+            const live=colors.identity(updated.url||'');
+            if(!live||colors.hash(live.key)!==key)return resolve({ok:false});
+            try{chrome.windows.update(tab.windowId,{focused:true},()=>resolve({ok:!chrome.runtime.lastError}));}
+            catch{resolve({ok:false});}
+          });
+        }catch{resolve({ok:false});}
+      });}catch{resolve({ok:false});}
+    });
+  }
   // Dashboard endpoint is extension-page-only. Content scripts and other
   // extension pages may not enumerate the registry through this endpoint.
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
+    if(request?.type==='chat-signals-dashboard-focus/v1'){
+      if(sender?.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('dashboard.html'))return false;
+      serialize(()=>focusRegistered(request)).then(reply,()=>reply({ok:false}));return true;
+    }
     if(request?.type==='chat-signals-dashboard-list/v1'){
       if(sender?.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('dashboard.html')||
          Object.keys(request).length!==1||!automationRegistry||!automationMetadata)return false;

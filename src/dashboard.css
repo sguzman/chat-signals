@@ -17,3 +17,5 @@ button:disabled{opacity:.5}button:focus-visible,select:focus-visible{outline:2px
 .state{font-size:12px}.agent-meta{font-variant-numeric:tabular-nums}
 progress{width:100%;height:6px;accent-color:Highlight}
 .foot{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;line-height:1.45}
+
+.focus{justify-self:end;padding:4px 8px;font-size:12px}

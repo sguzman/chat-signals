@@ -57,6 +57,7 @@ let context;
 try{
  await mkdir(staged,{recursive:true});
  for(const dir of ['src','icons'])await cp(path.join(root,dir),path.join(staged,dir),{recursive:true});
+ await cp(path.join(root,'dashboard.html'),path.join(staged,'dashboard.html'));
  const manifest=JSON.parse(await readFile(path.join(root,'manifest.json'),'utf8'));
  const scripts=manifest.content_scripts[0].js;
  const modules=names.map(n=>'src/automation-'+n+'.js');
@@ -109,6 +110,15 @@ try{
  let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
  const slots=()=>worker.evaluate(async()=> (await chrome.storage.session.get('chatSignalsSessionAllocationsV1')).chatSignalsSessionAllocationsV1||{});
  await waitFor(a,async()=>Object.values(await slots()).filter(x=>x.automation?.state.phase==='idle').length===2,'initial idle registry');
+ const dashboardPage=await context.newPage();
+ await dashboardPage.goto(new URL('dashboard.html',worker.url()).href);
+ await dashboardPage.waitForFunction(()=>document.querySelectorAll('#agents .agent').length===2);
+ assert.equal(await dashboardPage.locator('#running').textContent(),'0','dashboard no running agents');
+ assert.equal(await dashboardPage.locator('#agents .focus').count(),2,'two focus controls');
+ await dashboardPage.locator('#agents .focus').first().click();
+ await dashboardPage.waitForFunction(()=>document.querySelector('#status').textContent==='Focus requested.');
+ await dashboardPage.close();
+ console.log('PASS: installed dashboard lists registered conversations and focuses a registered tab');
  const initial=await slots();
  assert.equal(Object.values(initial).filter(x=>x.automation?.state.lease).length,0);
  assert.ok(Object.values(initial).every(x=>Object.keys(x.automation.state).sort().join(',')==='count,dueAt,lease,max,phase,reason,scope,sequence,source,v'),'metadata allowlist');

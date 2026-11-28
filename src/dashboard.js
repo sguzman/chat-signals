@@ -20,6 +20,19 @@
      const meta=add(li,'div','agent-meta');
      add(meta,'span',null,r.fresh&&r.max>0?r.count+' / '+r.max+' sends':r.fresh?'Not running':'Stale report');
      add(meta,'span',null,model.countdown(r,Date.now())||(r.reason?model.reasons[r.reason]:''));
+     const focus=add(li,'button','focus','Focus conversation');focus.type='button';
+     focus.setAttribute('aria-label','Focus conversation '+r.key.slice(0,8)+' in tab '+r.tabId);
+     focus.addEventListener('click',async e=>{
+       if(!e.isTrusted||disposed||!valid||busy||focus.disabled||Date.now()-asOf>=30000)return;
+       focus.disabled=true;
+       try{
+         const reply=await new Promise((resolve,reject)=>chrome.runtime.sendMessage(
+           {type:'chat-signals-dashboard-focus/v1',tabId:r.tabId,key:r.key},
+           x=>chrome.runtime.lastError?reject(Error('unavailable')):resolve(x)));
+         if(!disposed&&valid)status.textContent=reply?.ok===true?'Focus requested.':'Conversation changed or unavailable. Refresh before retrying.';
+       }catch{if(!disposed&&valid)status.textContent='Focus unavailable. Refresh before retrying.';}
+       finally{if(!disposed)focus.disabled=false;}
+     });
    }
    status.textContent=rows.length?rows.length+' registered · '+new Date(asOf).toLocaleTimeString()+(list.childElementCount?'':' · No matching conversations'):'No registered conversations yet.';
  }
