@@ -686,13 +686,18 @@
     const modules={Observer:globalThis.ChatSignalsAutomationObserver,DOM:globalThis.ChatSignalsAutomationDOM,
       Controller:globalThis.ChatSignalsAutomationController,Core:globalThis.ChatSignalsAutomationCore,
       Runtime:globalThis.ChatSignalsAutomationRuntime,HUD:globalThis.ChatSignalsAutomationHUD,
-      Settings:globalThis.ChatSignalsAutomationSettings};
+      Settings:globalThis.ChatSignalsAutomationSettings,Alerts:globalThis.ChatSignalsAutomationAlerts};
     const bridge=globalThis.ChatSignalsAutomationBridge;
     if(!bridge||Object.values(modules).some(x=>!x))return;
     const storage=globalThis.browser?.storage?.local||globalThis.chrome?.storage?.local;
     if(!storage)return;
     try{
       automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
+        notify(event){
+          if(disposed||!current||!stateReady||color.identity(location.href)?.key!==current.key)return;
+          try{chrome.runtime.sendMessage({type:'chat-signals-automation-alert',event,
+            key:color.hash(current.key),documentToken,epoch:tracker.snapshot().epoch},()=>void chrome.runtime.lastError);}catch{/* local HUD remains */}
+        },
         live(){
           if(disposed||!stateReady||!current||color.identity(location.href)?.key!==current.key)return null;
           const main=document.querySelector('main'),assistant=lastAssistant(main);
@@ -701,7 +706,7 @@
           const leaseKey='chatgpt-auto-continue:'+location.origin+location.pathname.replace(/\/$/,'');
           return {route:current.key,document:documentToken+':'+routeNonce,leaseKey,main,assistant,
             assistantToken:observed.assistantToken,actionToken:observed.actionToken,
-            stop:observed.stop,notice:Boolean(observed.noticeKind)};
+            stop:observed.stop,notice:Boolean(observed.noticeKind),noticeKind:observed.noticeKind};
         }
       }});
       void automationBridge.mount();
