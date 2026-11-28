@@ -7,7 +7,7 @@
    let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null,transportAttempt=null;
    const initialURL=typeof win.location?.href==='string'?win.location.href:null;
    const landingURL=initialURL&&root.ChatSignalsColor&&!root.ChatSignalsColor.identity(initialURL)?initialURL:null;
-   let review=null,reviewTimer=null,claimGeneration=0;
+   let review=null,reviewTimer=null,claimGeneration=0,attachmentRevision=0;
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -162,6 +162,7 @@
      return review.text;
    }
    function routeChanged(){
+     attachmentRevision++;
      clearReview();
      clearHandoff('route-changed');noticeProjection?.clear();noticeOptIn=false;
      if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
@@ -212,6 +213,7 @@
      if(!runtime||effect||!e.isTrusted)return;
      const path=e.composedPath();
      if(path.some(n=>n?.id==='chat-signals-automation-hud'))return;
+     attachmentRevision++;
      if(handoff)clearHandoff('manual-interference');
      clearReview();
      if(e.target?.closest?.('button[data-testid="stop-button"],button[data-testid="retry-button"],button[data-testid="regenerate-response-button"]')){
@@ -224,6 +226,7 @@
    }
    const events=['keydown','pointerdown','beforeinput','input','paste','drop','change','submit'];
    function pause(){
+     attachmentRevision++;
      if(disposed||!runtime)return false;
      clearReview();clearHandoff('cancelled');noticeProjection?.clear();noticeOptIn=false;
      if(!['idle','stopped'].includes(metadataView.phase))runtime.stop();
@@ -247,6 +250,15 @@
          if(disposed||!connected()||!['idle','stopped'].includes(metadataView.phase))return 'unavailable';
          const live=owner.live();if(!live?.main||live.stop||live.notice)return 'unavailable';
          return root.ChatSignalsQoLCopy?.copy(doc,win,live.main)||'unavailable';
+       },onTextAttachment:()=>{
+         const readContext=()=>{
+           if(disposed||!connected()||!['idle','stopped'].includes(metadataView.phase)||legacy())return null;
+           const live=owner.live();if(!live?.main||live.stop||live.notice)return null;
+           const c=composer({stopVisible:false,manualInterference:false});
+           if(!c.unique||!c.editor||!c.attachmentFree)return null;
+           return {main:live.main,editor:c.editor,route:live.route,document:live.document,revision:attachmentRevision};
+         };
+         return root.ChatSignalsQoLAttachment?.attach({doc,win,readContext})||'unavailable';
        },onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>{clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});refreshMetadata();

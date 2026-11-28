@@ -27,6 +27,7 @@
   defaults.rolloverOffer=false;
   defaults.messageJump=false;
   defaults.stickyCopy=false;
+  defaults.textAttachment=false;
   Object.freeze(defaults);
   const known=key=>Object.prototype.hasOwnProperty.call(defaults,key);
   function valid(key,value){

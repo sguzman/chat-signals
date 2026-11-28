@@ -21,7 +21,7 @@ assert.ok(loaded.every(p=>fs.existsSync(path.join(root,p))),'manifest points to 
 const wired=automation.filter(p=>loaded.includes(p));
 assert.ok(wired.length===0||wired.length===automation.length,'partial automation activation');
 if(wired.length)assert.ok(automation.every(p=>loaded.indexOf(p)<loaded.indexOf('src/content.js')),'automation must precede owner');
-for(const p of [...automation,'src/qol-jump.js','src/qol-copy.js','src/dashboard.js','src/dashboard-model.js','src/rollover-broker.js','src/rollover-worker.js','src/automation-registry.js','src/content.js','src/state.js','src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
+for(const p of [...automation,'src/qol-jump.js','src/qol-copy.js','src/qol-attachment.js','src/dashboard.js','src/dashboard-model.js','src/rollover-broker.js','src/rollover-worker.js','src/automation-registry.js','src/content.js','src/state.js','src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
  const s=fs.readFileSync(path.join(root,p),'utf8');
  assert.doesNotMatch(s,/\b(?:eval|new Function)\s*\(/);
  assert.doesNotMatch(s,/\bsetInterval\s*\(/);

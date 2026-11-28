@@ -76,7 +76,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText,onMessageJump,onStickyCopy}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText,onMessageJump,onStickyCopy,onTextAttachment}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -98,6 +98,7 @@
     const up=add(tools,'button','↑ Previous message'),down=add(tools,'button','↓ Next message');
     up.type=down.type='button';
     const stickyCopy=add(section,'button','Copy visible block');stickyCopy.type='button';stickyCopy.hidden=true;
+    const textAttachment=add(section,'button','Attach clipboard as .txt');textAttachment.type='button';textAttachment.hidden=true;
     const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
     const guidance=add(section,'small');guidance.id='recovery-guidance';guidance.hidden=true;
     const handoff=add(section,'small');handoff.hidden=true;
@@ -140,6 +141,8 @@
       up.disabled=down.disabled=busy||view.active;
       stickyCopy.hidden=!loaded||prefs.stickyCopy!==true||typeof onStickyCopy!=='function'||Boolean(doc.querySelector('.sm-sticky-copy-button'));
       stickyCopy.disabled=busy||view.active;
+      textAttachment.hidden=!loaded||prefs.textAttachment!==true||typeof onTextAttachment!=='function'||Boolean(doc.getElementById('sm-force-text-attach'));
+      textAttachment.disabled=busy||view.active;
       start.disabled=!loaded||busy||!view.canStart||typeof onStart!=='function';
       stop.disabled=!view.canStop||typeof onStop!=='function';
       for(const input of inputs.values())input.disabled=!loaded||busy;
@@ -184,6 +187,19 @@
       if(!e.isTrusted||disposed||stickyCopy.hidden||stickyCopy.disabled||prefs.stickyCopy!==true)return;
       let result;try{result=onStickyCopy();}catch{result='unavailable';}
       notice.textContent=result==='requested'?'Native Copy requested.':result==='legacy'?'Disable the legacy sticky-copy script first.':result==='ambiguous'?'No uniquely visible copyable block.':'Native block Copy unavailable.';
+    });
+    const attachmentLabel=add(panel,'label','Clipboard text attachment');
+    const attachmentToggle=add(attachmentLabel,'input');attachmentToggle.type='checkbox';inputs.set('textAttachment',attachmentToggle);
+    attachmentToggle.addEventListener('change',e=>{if(e.isTrusted)save('textAttachment',attachmentToggle.checked);});
+    textAttachment.addEventListener('click',async e=>{
+      if(!e.isTrusted||disposed||textAttachment.hidden||textAttachment.disabled||prefs.textAttachment!==true)return;
+      busy=true;render();
+      try{
+        const result=await onTextAttachment();
+        const messages={requested:'Attachment requested. Verify the file chip before sending.',uncertain:'Upload uncertain. Check the composer; do not retry blindly.',clipboard:'Clipboard access unavailable or denied.',empty:'Clipboard has no text.', 'too-large':'Clipboard text exceeds the 1 MiB limit.',changed:'Conversation or composer changed. Nothing attached.',legacy:'Disable the legacy attachment script first.'};
+        if(!disposed)notice.textContent=messages[result]||'No unique compatible empty file input. Use the site attachment control.';
+      }catch{if(!disposed)notice.textContent='Attachment unavailable.';}
+      finally{busy=false;render();}
     });
     const table=add(panel,'table'),head=add(add(table,'thead'),'tr');
     for(const label of ['Event','Desktop','Sound'])add(head,'th',label);

@@ -11,6 +11,9 @@ async function suite(settings,hud,assert){
   eq(initial.rolloverOffer,false,'handoff disabled by default');
   eq(initial.messageJump,false,'jump disabled by default');
   eq(initial.stickyCopy,false,'copy disabled by default');
+  eq(initial.textAttachment,false,'attachment disabled by default');
+  eq(settings.normalize({textAttachment:true}).textAttachment,true,'independent attachment preference');
+  eq(settings.normalize({textAttachment:'true'}).textAttachment,false,'reject nonboolean attachment preference');
   eq(settings.normalize({stickyCopy:true}).stickyCopy,true,'independent copy preference');
   eq(settings.normalize({stickyCopy:'true'}).stickyCopy,false,'reject nonboolean copy preference');
   eq(settings.normalize({messageJump:true}).messageJump,true,'independent jump preference');
