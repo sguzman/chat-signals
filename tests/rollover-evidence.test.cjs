@@ -47,6 +47,12 @@ function suite(api,core,colors,eq){
  check(fixture().observe(limit,{...notice,noticeLabel:'You have reached its limit'}),null,'generic limit');
  check(fixture().observe(limit,{...notice,stopVisible:true}),null,'still generating');
  check(fixture().observe({...limit,epoch:4},notice),null,'epoch changed');
+ const conflicted=fixture();check(conflicted.observe(finished,live,marker).trigger,'CONTEXT_LIMIT','initial terminal');
+ check(conflicted.observe(finished,{...live,otherBlockingNotice:true},marker),null,'conflicting notice');
+ check(conflicted.observe(finished,live,marker),null,'conflict cannot reauthorize');
+ const resumed=fixture();resumed.observe(finished,live,marker);
+ check(resumed.observe({...base,phase:'generating',revision:4},live),null,'activity after completion');
+ check(resumed.observe({...finished,revision:5},live,marker),null,'reopened generation invalidates prior witness');
  return n;
 }
-test('strict rollover evidence and scope',()=>assert.equal(suite(api,core,colors,assert.equal),40));
+test('strict rollover evidence and scope',()=>assert.equal(suite(api,core,colors,assert.equal),45));
