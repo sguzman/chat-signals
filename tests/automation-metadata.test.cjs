@@ -1,0 +1,37 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const api=require('../src/automation-metadata.js');
+function suite(api,eq){
+ let n=0;const check=(a,b,l)=>{eq(a,b,l);n++};
+ const now=200000,scope=3,sequence=1,ctx={scope,sequence,now};
+ const view={phase:'waiting',count:2,max:30,dueAt:now+300000,source:'agent',reason:null,user:'synthetic secret',raw:'synthetic marker',seconds:300};
+ const a=api.project(view,ctx);
+ check(a.phase,'waiting','waiting');check(a.lease,true,'lease');check(a.count,2,'count');
+ check(a.dueAt,500000,'deadline');check(Object.keys(a).length,10,'exact fields');
+ check('user' in a,false,'strip user');check('raw' in a,false,'strip text');check('seconds' in a,false,'strip derived countdown');
+ check(api.parse({...a,raw:'synthetic'},now),null,'reject extra data');
+ check(api.parse({...a,lease:false},now),null,'lease mismatch');
+ check(api.parse({...a,count:31},now),null,'budget');check(api.parse({...a,max:101},now),null,'budget cap');
+ check(api.parse({...a,dueAt:now+86400001},now),null,'deadline cap');
+ check(api.parse({...a,dueAt:now-120001},now),null,'expired schedule');
+ check(api.parse({...a,source:'continue'},now),null,'wait source');
+ check(api.parse({...a,reason:'ALL_DONE'},now),null,'nonterminal reason');
+ check(api.parse({...a,scope:0},now),null,'scope');check(api.parse({...a,sequence:0},now),null,'sequence');
+ check(api.project({phase:'idle'},ctx).lease,false,'idle');
+ check(api.project({phase:'acquiring'},ctx).max,0,'acquiring');
+ check(api.project({phase:'active',count:0,max:0},ctx),null,'active budget');
+ check(api.project({phase:'stopped',count:2,max:30,reason:'observer-limit'},ctx).reason,'limit','limit reason');
+ check(api.project({phase:'stopped',reason:'arbitrary synthetic text'},ctx).reason,'invalid','unknown reason sanitized');
+ check(api.project({phase:'stopped',reason:'QA_REQUIRED'},ctx).reason,'QA_REQUIRED','terminal reason');
+ check(api.project({phase:'sent',count:1,max:2,dueAt:now+1},ctx).dueAt,null,'no stale deadline');
+ check(api.project({phase:'inserting',count:1,max:2,dueAt:now,source:'continue'},ctx).lease,true,'insertion');
+ check(api.newer(a,a),false,'duplicate');check(api.newer(a,{...a,sequence:2}),true,'new sequence');
+ check(api.newer(a,{...a,scope:2,sequence:99}),false,'old scope');
+ check(api.newer(a,{...a,scope:4,sequence:1}),true,'new scope');
+ check(api.fresh({receivedAt:now-120000},now),true,'fresh boundary');
+ check(api.fresh({receivedAt:now-120001},now),false,'expired');
+ check(api.fresh({receivedAt:now+1},now),false,'future');
+ check(api.fresh(null,now),false,'missing');
+ return n;
+}
+test('bounded automation metadata contract',()=>assert.equal(suite(api,assert.equal),34));
