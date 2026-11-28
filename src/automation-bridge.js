@@ -2,7 +2,7 @@
 (function ownerBridge(root){
  'use strict';
  function create({doc,win,owner,modules,storage}){
-   const {Observer,DOM,Controller,Core,Runtime,HUD,Settings}=modules;
+   const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
    let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,lastView={phase:'unavailable'},mounting=false;
    function publish(input,observed){
@@ -27,7 +27,7 @@
        witness.epoch===latest.epoch&&witness.assistant===live.assistantToken&&witness.action===live.actionToken&&
        !live.stop&& !live.notice && pair.body);
      return {leaseKey:live.leaseKey,stopVisible:live.stop,notice:live.notice,
-       body:pair.body,evidence:{...latest,user:pair.user,assistant:pair.assistant,
+       noticeKind:live.noticeKind||null,body:pair.body,evidence:{...latest,user:pair.user,assistant:pair.assistant,
          afterUser:pair.afterUser,freshTerminal:latest.freshTerminal&&valid}};
    }
    const legacy=()=>Boolean(doc.getElementById('chatgpt-auto-continue-v1'));
@@ -75,9 +75,11 @@
        const store=Settings.createStore(storage);
        runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,click,
-         legacy:()=>legacy()||!connected(),update:v=>{lastView=v;hud?.update(v);}});
+         legacy:()=>legacy()||!connected(),update:v=>{lastView=v;hud?.update(v);},
+         alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
+           desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
-       hud=await HUD.mount({document:doc,store,onStart:prefs=>runtime.start(prefs),onStop:()=>runtime.stop()});
+       hud=await HUD.mount({document:doc,store,onStart:prefs=>{void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>runtime.stop()});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        hud.update({phase:'idle'});
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
