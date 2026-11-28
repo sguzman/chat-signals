@@ -58,7 +58,7 @@
           if(notice==='limit'&&prefs?.rolloverOffer===true&&view().phase==='active'&&live.evidence.phase==='limit'){
             try{onLengthLimit?.(live.evidence,view());}catch{/* always stop */}
           }
-          stop(notice==='limit'?'observer-limit':notice==='interrupted'?'observer-interrupted':notice?'observer-failed':'unsafe-or-changed-page');return;
+          stop(view().phase==='sent'?'send-uncertain':notice==='limit'?'observer-limit':notice==='interrupted'?'observer-interrupted':notice?'observer-failed':'unsafe-or-changed-page');return;
         }
         const now=clock();
         controller.observe(s.evidence,now);
@@ -85,7 +85,8 @@
             // Before insertion, the controller has latched the attempt.
             // The injected adapter may only insert this exact literal.
             const token=generation;
-            if(insert(editor,decision.text)!==true){stop('insertion-failed');return;}
+            try{if(insert(editor,decision.text)!==true){stop('insertion-failed');return;}}
+            catch{stop('insertion-failed');return;}
             if(token!==generation||!release)return; // synchronous cancellation
             insertAt=clock();render();queue(250);return;
           }
@@ -105,7 +106,7 @@
         render();
         if(release&&active.has(view().phase))queue(view().phase==='inserting'?250:Math.min(1000,Math.max(100,(view().dueAt??now+1000)-now)));
         else cleanup();
-      }catch{stop('runtime-error');}
+      }catch{stop(view().phase==='sent'?'send-uncertain':'runtime-error');}
     }
     function start(preferences){
       if(disposed||acquiring||release)return false;

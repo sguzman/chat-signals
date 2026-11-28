@@ -7,7 +7,7 @@ async function suite(runtime,controller,core,eq){
   let n=0;const check=(a,b,l)=>{eq(a,b,l);n++};
   const route='test-route',document='test-document',leaseKey='chatgpt-auto-continue:synthetic';
   function fixture(opts={}){
-    let now=0,id=0,jobs=new Map(),clicks=0,inserts=0,releases=0,legacy=false,enabled=true,notice=false,noticeKind=null,editor={},send={},draft='',view;
+    let now=0,id=0,jobs=new Map(),clicks=0,inserts=0,releases=0,legacy=false,enabled=true,attachmentFree=true,notice=false,noticeKind=null,editor={},send={},draft='',view;
     let state={route,document,epoch:1,revision:1,phase:'finished',reason:'restored-finished-unverified',historical:true,freshTerminal:false,seenActivity:false,user:'u1',assistant:'a1',afterUser:true,confidence:'inferred'};
     let marker=opts.marker||'[[CONTINUE]]';
     const emitted=[],offers=[],lengthOffers=[];
@@ -19,9 +19,9 @@ async function suite(runtime,controller,core,eq){
       return Promise.resolve(fn(opts.denied?null:{})).then(()=>{releases++;});
     }};
     const r=runtime.create({controller:c,locks,read:()=>({evidence:state,body:{},stopVisible:state.phase==='generating',notice,noticeKind,leaseKey}),
-      blocks:()=>[...(opts.milestone?[{kind:'candidate',text:'[[MILESTONE]]'}]:[]),{kind:'candidate',text:marker}],composer:({expectedEditor})=>({unique:true,empty:draft==='',attachmentFree:true,manualInterference:false,stopVisible:false,legacyHUD:legacy,
+      blocks:()=>[...(opts.milestone?[{kind:'candidate',text:'[[MILESTONE]]'}]:[]),{kind:'candidate',text:marker}],composer:({expectedEditor})=>({unique:true,empty:draft==='',attachmentFree,manualInterference:false,stopVisible:false,legacyHUD:legacy,
         editor,send,sameEditor:expectedEditor===editor,exactText:draft==='continue',enabledSend:enabled&&draft==='continue'}),
-      insert:(e,t)=>{inserts++;draft=t;return !opts.insertFails},click:()=>{clicks++;if(opts.clickFails)throw Error('synthetic');return true;},
+      insert:(e,t)=>{inserts++;draft=opts.insertThrows?'cont':t;if(opts.insertThrows)throw Error('synthetic');return !opts.insertFails},click:()=>{clicks++;if(opts.clickFails)throw Error('synthetic');return !opts.clickReturnsFalse;},
       legacy:()=>legacy,update:v=>{view=v},onContextLimit:(e,v)=>offers.push({e,v}),onLengthLimit:(e,v)=>lengthOffers.push({e,v}),alert:(kind)=>{emitted.push(kind);if(opts.alertFails)throw Error('synthetic alert failure');},clock:()=>now,
       schedule:(fn,ms)=>{jobs.set(++id,{fn,at:now+ms});return id},cancel:i=>jobs.delete(i)});
     function advance(to){
@@ -36,7 +36,7 @@ async function suite(runtime,controller,core,eq){
     function live(){state={...state,epoch:2,revision:2,phase:'generating',historical:false,seenActivity:true,reason:'stop-visible',confidence:'observed',user:'u2',assistant:'a2'};r.wake();advance(now);}
     function finish(){state={...state,revision:3,phase:'finished',freshTerminal:true,reason:'fresh-assistant-terminal-action',confidence:'inferred'};r.wake();advance(now);}
     return {r,advance,live,finish,emitted,offers,lengthOffers,limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
-      legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
+      draft:()=>draft,edit:value=>{draft=value},attach:()=>{attachmentFree=false},disableSend:()=>{enabled=false},legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
       lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}}};
   }
   const a=fixture();a.r.start({});check(a.view().phase,'armed','armed');a.advance(0);a.r.manual();check(a.r.snapshot().phase,'armed','initial manual allowed');
@@ -53,6 +53,35 @@ async function suite(runtime,controller,core,eq){
   const denied=fixture({denied:true});denied.r.start({});check(denied.r.snapshot().reason,'lease-unavailable','lock denied');
   const late=fixture({defer:true});late.r.start({});check(late.view().phase,'acquiring','pending lock');late.r.stop();late.lateLock();check(late.r.snapshot().phase,'stopped','late acquisition cannot rearm');check(late.counts().jobs,0,'no timer after cancellation');
   const fail=fixture({clickFails:true});fail.r.start({});fail.live();fail.finish();fail.advance(4250);check(fail.counts().clicks,1,'click attempted');check(fail.r.snapshot().phase,'stopped','uncertain effect stops');check(fail.r.snapshot().reason,'send-uncertain','throwing click classified as uncertain delivery');fail.advance(10000);check(fail.counts().clicks,1,'no retry');
+  for(const option of ['insertFails','insertThrows']){
+    const f=fixture({[option]:true});f.r.start({});f.live();f.finish();f.advance(4000);
+    check(f.r.snapshot().reason,'insertion-failed',option+' diagnosis');
+    check(f.counts().inserts,1,'one insertion attempt');check(f.counts().clicks,0,'no send on insertion failure');
+    check(f.r.snapshot().count,0,'no send charged before click');
+    const preserved=f.draft();f.advance(10000);check(f.draft(),preserved,'partial draft preserved');
+    check(f.counts().inserts,1,'no automatic reinsertion');check(f.counts().jobs,0,'no remaining timer');
+  }
+  for(const change of ['draft','attachment']){
+    const f=fixture();f.r.start({});f.live();f.finish();f.advance(1000);
+    if(change==='draft')f.edit('synthetic human draft');else f.attach();
+    f.advance(4000);check(f.r.snapshot().reason,'composer-unsafe',change+' prevents insertion');
+    check(f.counts().inserts,0,'no overwrite');check(f.counts().clicks,0,'no click');
+    check(f.draft(),change==='draft'?'synthetic human draft':'','draft preserved');
+  }
+  for(const change of ['draft','attachment','disabled']){
+    const f=fixture();f.r.start({});f.live();f.finish();f.advance(4000);
+    if(change==='draft')f.edit('synthetic changed draft');else if(change==='attachment')f.attach();else f.disableSend();
+    f.advance(4250);check(f.r.snapshot().reason,'composer-unsafe',change+' vetoes confirmed send');
+    check(f.counts().clicks,0,'no click');check(f.r.snapshot().count,0,'no send charged');
+    check(f.draft(),change==='draft'?'synthetic changed draft':'continue','draft retained');
+  }
+  const ambiguous=fixture({clickReturnsFalse:true});ambiguous.r.start({});ambiguous.live();ambiguous.finish();ambiguous.advance(4250);
+  check(ambiguous.r.snapshot().reason,'send-uncertain','false click response uncertain');
+  check(ambiguous.r.snapshot().count,1,'attempt charged');ambiguous.advance(10000);check(ambiguous.counts().clicks,1,'no repeat');
+  const afterClick=fixture();afterClick.r.start({rolloverOffer:true});afterClick.live();afterClick.finish();afterClick.advance(4250);
+  afterClick.limit();check(afterClick.r.snapshot().reason,'send-uncertain','limit before confirmation uncertain');
+  check(afterClick.r.snapshot().count,1,'charge retained');check(afterClick.lengthOffers.length,0,'no handoff after uncertain click');
+  afterClick.advance(10000);check(afterClick.counts().clicks,1,'no repeat after notice');
   const milestone=fixture({milestone:true});milestone.r.start({});milestone.live();milestone.finish();milestone.advance(1000);
   check(milestone.emitted.join(','),'milestone,iteration','milestone before continuation alert');
   milestone.advance(3000);check(milestone.emitted.join(','),'milestone,iteration','no countdown alert replay');
