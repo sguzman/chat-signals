@@ -187,3 +187,6 @@ try{
   if(context)await context.close();
   await rm(profile,{recursive:true,force:true});
 }
+
+// Run automation against a separately staged manifest and disposable profile.
+await import('./automation-installed.mjs');
