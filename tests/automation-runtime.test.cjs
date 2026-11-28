@@ -9,7 +9,8 @@ async function suite(runtime,controller,core,eq){
   function fixture(opts={}){
     let now=0,id=0,jobs=new Map(),clicks=0,inserts=0,releases=0,legacy=false,enabled=true,notice=false,editor={},send={},draft='',view;
     let state={route,document,epoch:1,revision:1,phase:'finished',reason:'restored-finished-unverified',historical:true,freshTerminal:false,seenActivity:false,user:'u1',assistant:'a1',afterUser:true,confidence:'inferred'};
-    let marker='[[CONTINUE]]';
+    let marker=opts.marker||'[[CONTINUE]]';
+    const emitted=[];
     const c=controller.create(core);
     let lockCallback=null;
     const locks={request(key,options,fn){
@@ -18,10 +19,10 @@ async function suite(runtime,controller,core,eq){
       return Promise.resolve(fn(opts.denied?null:{})).then(()=>{releases++;});
     }};
     const r=runtime.create({controller:c,locks,read:()=>({evidence:state,body:{},stopVisible:state.phase==='generating',notice,leaseKey}),
-      blocks:()=>[{kind:'candidate',text:marker}],composer:({expectedEditor})=>({unique:true,empty:draft==='',attachmentFree:true,manualInterference:false,stopVisible:false,legacyHUD:legacy,
+      blocks:()=>[...(opts.milestone?[{kind:'candidate',text:'[[MILESTONE]]'}]:[]),{kind:'candidate',text:marker}],composer:({expectedEditor})=>({unique:true,empty:draft==='',attachmentFree:true,manualInterference:false,stopVisible:false,legacyHUD:legacy,
         editor,send,sameEditor:expectedEditor===editor,exactText:draft==='continue',enabledSend:enabled&&draft==='continue'}),
       insert:(e,t)=>{inserts++;draft=t;return !opts.insertFails},click:()=>{clicks++;if(opts.clickFails)throw Error('synthetic');return true;},
-      legacy:()=>legacy,update:v=>{view=v},clock:()=>now,
+      legacy:()=>legacy,update:v=>{view=v},alert:(kind)=>{emitted.push(kind);if(opts.alertFails)throw Error('synthetic alert failure');},clock:()=>now,
       schedule:(fn,ms)=>{jobs.set(++id,{fn,at:now+ms});return id},cancel:i=>jobs.delete(i)});
     function advance(to){
       let limit=200;
@@ -34,7 +35,7 @@ async function suite(runtime,controller,core,eq){
     }
     function live(){state={...state,epoch:2,revision:2,phase:'generating',historical:false,seenActivity:true,reason:'stop-visible',confidence:'observed',user:'u2',assistant:'a2'};r.wake();advance(now);}
     function finish(){state={...state,revision:3,phase:'finished',freshTerminal:true,reason:'fresh-assistant-terminal-action',confidence:'inferred'};r.wake();advance(now);}
-    return {r,advance,live,finish,counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
+    return {r,advance,live,finish,emitted,counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
       legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
       lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}}};
   }
@@ -51,6 +52,17 @@ async function suite(runtime,controller,core,eq){
   const denied=fixture({denied:true});denied.r.start({});check(denied.r.snapshot().reason,'lease-unavailable','lock denied');
   const late=fixture({defer:true});late.r.start({});check(late.view().phase,'acquiring','pending lock');late.r.stop();late.lateLock();check(late.r.snapshot().phase,'stopped','late acquisition cannot rearm');check(late.counts().jobs,0,'no timer after cancellation');
   const fail=fixture({clickFails:true});fail.r.start({});fail.live();fail.finish();fail.advance(4250);check(fail.counts().clicks,1,'click attempted');check(fail.r.snapshot().phase,'stopped','uncertain effect stops');fail.advance(10000);check(fail.counts().clicks,1,'no retry');
+  const milestone=fixture({milestone:true});milestone.r.start({});milestone.live();milestone.finish();milestone.advance(1000);
+  check(milestone.emitted.join(','),'milestone,iteration','milestone before continuation alert');
+  milestone.advance(3000);check(milestone.emitted.join(','),'milestone,iteration','no countdown alert replay');
+  milestone.r.stop();check(milestone.emitted.at(-1),'stopped','manual stop alert');
+  const terminal=fixture({milestone:true,marker:'[[ALL_DONE]]'});terminal.r.start({});terminal.live();terminal.finish();terminal.advance(1000);
+  check(terminal.emitted.join(','),'milestone,ALL_DONE','milestone before terminal alert');
+  terminal.advance(6000);check(terminal.counts().clicks,0,'terminal never sends');check(terminal.emitted.length,2,'no repeated terminal alerts');
+  const waiting=fixture({marker:'[[WAITING: 5s]]'});waiting.r.start({});waiting.live();waiting.finish();waiting.advance(1000);
+  check(waiting.emitted.join(','),'WAITING','waiting alert');waiting.advance(4000);check(waiting.emitted.length,1,'no waiting alert replay');
+  const brokenAlert=fixture({alertFails:true});brokenAlert.r.start({});brokenAlert.live();brokenAlert.finish();brokenAlert.advance(4250);
+  check(brokenAlert.counts().clicks,1,'alert failure isolated from automation');
   return n;
 }
 test('runtime lease, timer and effect sequencing',async()=>{assert.ok(await suite(runtime,controller,core,assert.equal)>=40);});
