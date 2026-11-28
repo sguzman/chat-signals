@@ -228,7 +228,8 @@
       const slots=await get(),slot=slots[String(tabId)];
       if(!slot||slot.key!==key||slot.documentToken!==documentToken)return {created:false};
       const route=await liveRoute(tabId);
-      if(!route||colors.hash(route.key)!==key)return {created:false};
+      const identity=route&&colors.identity('https://chatgpt.com'+route);
+      if(!identity||colors.hash(identity.key)!==key)return {created:false};
       const ledger=slot.automationEvents||{};
       if(Object.prototype.hasOwnProperty.call(ledger,event)&&ledger[event]>=epoch)return {created:false};
       ledger[event]=epoch;slot.automationEvents=ledger;await put(slots);
