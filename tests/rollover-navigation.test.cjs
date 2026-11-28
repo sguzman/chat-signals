@@ -1,0 +1,34 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const api=require('../src/rollover-navigation.js');
+const colors=require('../src/color.js');
+function suite(api,colors,eq){
+ let n=0;const check=(a,b,l)=>{eq(a,b,l);n++};
+ const project={kind:'project',scope:colors.hash('project:g-p-synthetic')},chat={kind:'chat',scope:null},gpt={kind:'gpt',scope:colors.hash('gpt:g-synthetic')};
+ const url='https://chatgpt.com/g/g-p-synthetic/project';
+ check(api.candidate(project,url,colors),url,'same project landing');
+ check(api.candidate(project,'https://chatgpt.com/g/g-p-synthetic/c/synthetic-existing',colors),null,'existing chat refused');
+ check(api.candidate(project,'https://chatgpt.com/g/g-p-other/project',colors),null,'other project refused');
+ check(api.candidate(project,'https://chatgpt.com/',colors),null,'global new chat refused');
+ check(api.candidate(chat,'https://chatgpt.com/',colors),'https://chatgpt.com/','regular new chat');
+ check(api.candidate(gpt,'https://chatgpt.com/g/g-synthetic',colors),'https://chatgpt.com/g/g-synthetic','same GPT');
+ for(const bad of [url+'?q=private',url+'#x',url.replace('chatgpt.com','other.invalid'),'javascript:alert(1)'])check(api.candidate(project,bad,colors),null,'unsafe URL');
+ const link={isConnected:true,getClientRects:()=>[{}],closest:()=>null,getAttribute:()=> 'New chat in project',href:url};
+ const find=nodes=>api.find({querySelectorAll:()=>nodes},project,colors,()=>({visibility:'visible',display:'block'}));
+ check(find([link]),url,'unique site affordance');check(find([link,link]),null,'ambiguous affordance');check(find([]),null,'no affordance');
+ check(find([{...link,getAttribute:()=> 'Project'}]),null,'not new chat');
+ check(find([{...link,closest:()=>({})}]),null,'outside nav boundary');
+ check(find(Array(129).fill(link)),null,'bounded scan');
+ let calls=[];const a=api.create({open:(...args)=>calls.push(args)});
+ const flags={trusted:true,sourceCurrent:true,confirmed:true,verifiedLink:true};
+ check(a.launch(url,{...flags,trusted:false}),false,'untrusted');
+ check(a.launch(url,{...flags,sourceCurrent:false}),false,'stale source');
+ check(a.launch(url,flags),true,'open once');
+ check(calls[0].join('|'),url+'|_blank|noopener,noreferrer','source preserved opener isolated');
+ check(a.launch(url,flags),false,'no duplicate');
+ check(calls.length,1,'one effect');
+ const b=api.create({open:()=>{throw Error('synthetic');}});
+ check(b.launch(url,flags),false,'throw');check(b.launch(url,flags),false,'no retry after uncertainty');
+ return n;
+}
+test('source-preserving scoped navigation',()=>assert.equal(suite(api,colors,assert.equal),24));
