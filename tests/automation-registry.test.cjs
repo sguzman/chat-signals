@@ -41,3 +41,42 @@ function suite(registry,publisher,metadata,eq){
  return n;
 }
 test('bounded registered metadata and publisher lifecycle',()=>assert.equal(suite(registry,publisher,metadata,assert.equal),30));
+
+// Exercise the actual background message handler and session storage, not
+// merely the pure registry. Synthetic URLs and payloads only.
+test('background accepts only registered current automation reports',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const listeners={},session={},local={};let url='https://chatgpt.com/c/synthetic-registry';
+ const area=store=>({get(key,cb){cb({[key]:store[key]});},set(values,cb){Object.assign(store,values);cb();}});
+ const chrome={storage:{session:area(session),local:area(local)},runtime:{onMessage:{addListener(fn){listeners.message=fn;}},onMessageExternal:{addListener(){}},getURL:p=>'extension:///'+p},tabs:{get(id,cb){cb({id,url,windowId:1});},onRemoved:{addListener(fn){listeners.remove=fn;}}},notifications:{onClicked:{addListener(){}}}};
+ const context=vm.createContext({chrome,URL});
+ for(const name of ['color','queue-publisher','automation-metadata','automation-registry','background'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),context);
+ const color=context.ChatSignalsColor,token='a'.repeat(32),tabId=7;
+ const key=()=>color.hash(color.identity(url).key);
+ const request=(type,extra={})=>new Promise((resolve,reject)=>{
+   if(!listeners.message({type,key:key(),documentToken:token,...extra},{tab:{id:tabId,url},url},resolve))reject(Error('message rejected'));
+ });
+ const wire=(scope,sequence,view={phase:'armed',count:0,max:30})=>metadata.project(view,{scope,sequence,now:Date.now()});
+ const send=(state,extra={})=>request(metadata.INTERNAL,{state,...extra});
+ const slot=()=>session.chatSignalsSessionAllocationsV1?.[String(tabId)];
+ assert.equal((await send(wire(1,1))).saved,false,'unregistered');
+ assert.equal((await request('chat-signals-register',{automationScope:1})).automationRegistered,true);
+ assert.equal((await send(wire(1,1))).saved,true,'registered');
+ assert.equal(slot().automation.state.phase,'armed');
+ assert.equal((await send(wire(1,1))).saved,false,'duplicate');
+ assert.equal((await send(wire(2,1))).saved,false,'unregistered scope');
+ assert.equal((await send(wire(1,2),{documentToken:'b'.repeat(32)})).saved,false,'wrong document');
+ const oldKey=key();url='https://chatgpt.com/c/synthetic-other';
+ assert.equal((await send(wire(1,2),{key:oldKey})).saved,false,'browser route mismatch');
+ await request('chat-signals-register',{automationScope:2});
+ assert.equal(slot().automation,undefined,'new route clears report');
+ assert.equal((await send(wire(2,1,{phase:'idle'}))).saved,true,'new scope idle');
+ assert.equal((await request('chat-signals-register',{automationScope:1})).automationRegistered,false,'old registration rejected');
+ assert.equal(slot().automation.state.scope,2);
+ await request('chat-signals-register',{automationScope:1,documentToken:'c'.repeat(32)});
+ assert.equal(slot().automation,undefined,'new document clears report');
+ assert.equal((await send(wire(2,2))).saved,false,'old document update rejected');
+ listeners.remove(tabId);
+ // A queued message is a serialization barrier after removal.
+ await send(wire(2,3));assert.equal(slot(),undefined,'closed tab cleanup');
+});
