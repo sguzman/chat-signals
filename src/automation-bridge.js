@@ -4,7 +4,7 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null;
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'};
    function publish(input,observed){
      if(disposed)return;
      const previous=latest;
@@ -19,6 +19,11 @@
      }
      if(!latest||!previous||previous.route!==latest.route||previous.document!==latest.document||
         previous.revision!==latest.revision)runtime?.wake();
+   }
+   function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
+   function routeChanged(){
+     if(runtime&&!['idle','stopped'].includes(metadataView.phase))runtime.stop('identity-changed');
+     metadataView={phase:'idle'};refreshMetadata();
    }
    function read(){
      const live=owner.live();
@@ -79,13 +84,13 @@
        const store=Settings.createStore(storage);
        runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,click,
-         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;hud?.update(v);},
+         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;metadataView=v;hud?.update(v);refreshMetadata();},
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
        hud=await HUD.mount({document:doc,store,onStart:prefs=>{void root.ChatSignalsChime?.unlock();return runtime.start(prefs);},onStop:()=>runtime.stop()});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
-       hud.update({phase:'idle'});
+       hud.update({phase:'idle'});refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);}
      finally{mounting=false;}
    }
@@ -95,7 +100,7 @@
      for(const name of events)win.removeEventListener(name,gesture,true);
      projection.reset();latest=null;witness=null;
    }
-   return Object.freeze({publish,mount,dispose,read});
+   return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata});
  }
  root.ChatSignalsAutomationBridge=Object.freeze({create});
  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationBridge;

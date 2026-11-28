@@ -5,6 +5,9 @@
     importScripts('color.js');
   if(!root.ChatSignalsQueuePublisher&&typeof importScripts==='function')
     importScripts('queue-publisher.js');
+  if(!root.ChatSignalsAutomationMetadata&&typeof importScripts==='function')importScripts('automation-metadata.js');
+  if(!root.ChatSignalsAutomationRegistry&&typeof importScripts==='function')importScripts('automation-registry.js');
+  const automationMetadata=root.ChatSignalsAutomationMetadata,automationRegistry=root.ChatSignalsAutomationRegistry;
   const colors=root.ChatSignalsColor;
   const queuePublisher=root.ChatSignalsQueuePublisher;
   const KEY='chatSignalsSessionAllocationsV1';
@@ -73,7 +76,7 @@
     const next=chain.then(work,work);chain=next.catch(()=>{});
     return next;
   }
-  async function register(tabId,key,documentToken){
+  async function register(tabId,key,documentToken,automationScope){
     const slots=await get();
     const ledger=await getColorLedger();
     const previous=Object.values(slots).find(x=>x.key===key);
@@ -103,9 +106,15 @@
     const delivered=sameDocument?prior.delivered||0:0;
     const deliveredEvents=sameDocument?prior.deliveredEvents||{}:{};
     const automationEvents=sameDocument?prior.automationEvents||{}:{};
-    slots[String(tabId)]={key,hex,documentToken,delivered,deliveredEvents,automationEvents};
+    const scope=Number.isSafeInteger(automationScope)&&automationScope>=1?automationScope:null;
+    // A late registration from an older SPA scope must not replace a
+    // newer registration in the same extension document.
+    if(sameDocument&&scope!==null&&prior.automationScope>scope)return {hex:null,automationRegistered:false};
+    const automation=sameDocument&&scope!==null&&prior.automationScope===scope?prior.automation:undefined;
+    slots[String(tabId)]={key,hex,documentToken,delivered,deliveredEvents,automationEvents,
+      ...(scope!==null?{automationScope:scope}:{}),...(automation?{automation}:{})};
     await put(slots);
-    return {hex,restored};
+    return {hex,restored,automationRegistered:scope!==null};
   }
   async function saveState(tabId,key,documentToken,state){
     const slots=await get(),slot=slots[String(tabId)];
@@ -250,7 +259,7 @@
        !/^[0-9a-f]{16}$/.test(request?.key||'')||
        !/^[0-9a-f]{32}$/.test(request?.documentToken||''))return false;
     if(request.type==='chat-signals-register'){
-      serialize(()=>register(tabId,request.key,request.documentToken))
+      serialize(()=>register(tabId,request.key,request.documentToken,request.automationScope))
         .then(reply,()=>reply({hex:null}));
       return true;
     }
@@ -262,6 +271,16 @@
     if(request.type===queuePublisher?.INTERNAL){
       serialize(()=>publishQueue(tabId,request))
         .then(reply,()=>reply({forwarded:false,reason:'unavailable'}));
+      return true;
+    }
+    if(automationMetadata&&automationRegistry&&request.type===automationMetadata.INTERNAL){
+      serialize(async()=>{
+        const route=await liveRoute(tabId),identity=route&&colors.identity('https://chatgpt.com'+route);
+        const slots=await get();
+        if(!automationRegistry.accept(slots,tabId,request,identity?colors.hash(identity.key):null,Date.now(),automationMetadata))
+          return {saved:false};
+        await put(slots);return {saved:true};
+      }).then(reply,()=>reply({saved:false}));
       return true;
     }
     if(request.type==='chat-signals-automation-alert'){

@@ -9,7 +9,7 @@
    const slot=slots[String(tabId)];
    if(!slot||slot.key!==request.key||slot.documentToken!==request.documentToken)return false;
    const packet=metadata.parse(request.state,now);
-   if(!packet||!metadata.newer(slot.automation?.state,packet))return false;
+   if(!packet||slot.automationScope!==packet.scope||!metadata.newer(slot.automation?.state,packet))return false;
    slot.automation={receivedAt:now,state:packet};
    // Retain the most recent 256 reports independently of the color allocator.
    const reports=Object.entries(slots).filter(([,s])=>s?.automation);

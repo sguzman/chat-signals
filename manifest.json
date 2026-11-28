@@ -11,6 +11,8 @@
     "scripts": [
       "src/color.js",
       "src/queue-publisher.js",
+      "src/automation-metadata.js",
+      "src/automation-registry.js",
       "src/background.js"
     ],
     "service_worker": "src/background.js"
@@ -35,6 +37,8 @@
         "src/automation-runtime.js",
         "src/automation-bridge.js",
         "src/automation-alerts.js",
+        "src/automation-metadata.js",
+        "src/automation-publisher.js",
         "src/content.js"
       ],
       "run_at": "document_idle",

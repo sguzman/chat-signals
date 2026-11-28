@@ -11,9 +11,10 @@ test('narrow cross-browser MV3 with Firefox event page and Chromium worker',()=>
   'src/automation-core.js','src/automation-settings.js','src/automation-hud.js',
   'src/automation-observer.js','src/automation-controller.js','src/automation-dom.js',
   'src/automation-runtime.js','src/automation-bridge.js','src/automation-alerts.js',
+  'src/automation-metadata.js','src/automation-publisher.js',
   'src/content.js'
  ]);
- assert.deepEqual(manifest.background.scripts,['src/color.js','src/queue-publisher.js','src/background.js']);
+ assert.deepEqual(manifest.background.scripts,['src/color.js','src/queue-publisher.js','src/automation-metadata.js','src/automation-registry.js','src/background.js']);
  assert.equal(manifest.background.service_worker,'src/background.js');
  assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*']);
  assert.equal(manifest.content_scripts[0].all_frames,false);

@@ -8,7 +8,7 @@
   const owner={dispose};globalThis.__chatSignalsOwner=owner;
   const tracker=state.create();
   // Native automation is optional at runtime and never armed on load.
-  let automationBridge=null;
+  let automationBridge=null,automationPublisher=null,automationRegisteredScope=0;
   const eventAlerts=globalThis.ChatSignalsAlerts?.create();
   // Brief recoverable connection notices should not produce desktop alerts.
   const INTERRUPTION_GRACE_MS=5000;
@@ -393,12 +393,14 @@
       applyHex(color.choose(key));ready(null);return;
     }
     try{chrome.runtime.sendMessage({type:'chat-signals-register',
-      key,documentToken},answer=>{
+      key,documentToken,automationScope:nonce},answer=>{
       if(nonce!==routeNonce||current?.key!==identity.key||disposed)return;
       if(/^#[0-9a-f]{6}$/.test(answer?.hex||''))
         applyHex(answer.hex);
       else applyHex(color.choose(key));
+      if(answer?.automationRegistered===true)automationRegisteredScope=nonce;
       ready(answer?.restored);
+      automationBridge?.refreshMetadata?.();
     });}catch{applyHex(color.choose(key));ready(null);}
   }
   const STRUCTURAL=ASSISTANT+','+
@@ -576,6 +578,8 @@
     const next=color.identity(location.href);
     if(next?.key!==current?.key){
       cancelInterruptionGrace();
+      automationRegisteredScope=0;
+      try{automationBridge?.routeChanged?.();}catch{/* observation remains independent */}
       current=next;currentHex=null;
       eventAlerts?.reset(next?.key||null);
       previousState=-1;lastSavedState=-1;lastQueuePublished=-1;
@@ -692,7 +696,16 @@
     const storage=globalThis.browser?.storage?.local||globalThis.chrome?.storage?.local;
     if(!storage)return;
     try{
+      const metadata=globalThis.ChatSignalsAutomationMetadata,publisher=globalThis.ChatSignalsAutomationPublisher;
+      if(metadata&&publisher)automationPublisher=publisher.create({metadata,send:packet=>{
+        if(disposed||!current||packet.scope!==routeNonce||automationRegisteredScope!==routeNonce||color.identity(location.href)?.key!==current.key)return;
+        try{chrome.runtime.sendMessage({type:metadata.INTERNAL,key:color.hash(current.key),documentToken,state:packet},()=>void chrome.runtime.lastError);}catch{/* read-only metadata */}
+      }});
       automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
+        metadata(view){
+          if(!disposed&&current&&automationRegisteredScope===routeNonce&&color.identity(location.href)?.key===current.key)
+            automationPublisher?.publish(view,routeNonce);
+        },
         notify(event){
           if(disposed||!current||!stateReady||color.identity(location.href)?.key!==current.key)return;
           try{chrome.runtime.sendMessage({type:'chat-signals-automation-alert',event,

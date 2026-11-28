@@ -5,7 +5,7 @@ const publisher=require('../src/automation-publisher.js');
 const metadata=require('../src/automation-metadata.js');
 function suite(registry,publisher,metadata,eq){
  let n=0;const check=(a,b,l)=>{eq(a,b,l);n++};
- let now=200000;const key='a'.repeat(16),documentToken='b'.repeat(32),slots={7:{key,documentToken,hex:'#abcdef'}};
+ let now=200000;const key='a'.repeat(16),documentToken='b'.repeat(32),slots={7:{key,documentToken,hex:'#abcdef',automationScope:1}};
  const sent=[],p=publisher.create({metadata,clock:()=>now,send:x=>sent.push(x)});
  const idle={phase:'idle'},active={phase:'active',count:1,max:5};
  check(p.publish(idle,1),true,'first idle');
@@ -31,11 +31,13 @@ function suite(registry,publisher,metadata,eq){
  check(p.publish(idle,2),true,'new route scope');
  check(sent.at(-1).sequence,1,'sequence reset');
  check(p.publish(active,1),false,'old scope rejected');
+ check(accept(req(sent.at(-1))),false,'unregistered scope');
+ slots[7].automationScope=2;delete slots[7].automation;
  check(accept(req(sent.at(-1))),true,'new scope accepted');
  check(registry.list(slots,now,metadata)[0].phase,'idle','new scope disarmed');
- for(let i=8;i<270;i++){slots[i]={key,documentToken};registry.accept(slots,i,req(sent.at(-1)),key,now,metadata);}
+ for(let i=8;i<270;i++){slots[i]={key,documentToken,automationScope:2};registry.accept(slots,i,req(sent.at(-1)),key,now,metadata);}
  check(registry.list(slots,now,metadata).length,256,'bounded registry');
  check(Object.keys(slots).length,263,'color slots preserved');
  return n;
 }
-test('bounded registered metadata and publisher lifecycle',()=>assert.equal(suite(registry,publisher,metadata,assert.equal),29));
+test('bounded registered metadata and publisher lifecycle',()=>assert.equal(suite(registry,publisher,metadata,assert.equal),30));
