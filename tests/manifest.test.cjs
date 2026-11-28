@@ -6,7 +6,13 @@ test('narrow cross-browser MV3 with Firefox event page and Chromium worker',()=>
  assert.equal(manifest.manifest_version,3);
  assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions,{required:['none']});
  assert.deepEqual(manifest.permissions,['storage','notifications']);
- assert.deepEqual(manifest.content_scripts[0].js,['src/color.js','src/state.js','src/alerts.js','src/chime.js','src/queue-publisher.js','src/content.js']);
+ assert.deepEqual(manifest.content_scripts[0].js,[
+  'src/color.js','src/state.js','src/alerts.js','src/chime.js','src/queue-publisher.js',
+  'src/automation-core.js','src/automation-settings.js','src/automation-hud.js',
+  'src/automation-observer.js','src/automation-controller.js','src/automation-dom.js',
+  'src/automation-runtime.js','src/automation-bridge.js','src/automation-alerts.js',
+  'src/content.js'
+ ]);
  assert.deepEqual(manifest.background.scripts,['src/color.js','src/queue-publisher.js','src/background.js']);
  assert.equal(manifest.background.service_worker,'src/background.js');
  assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*']);
