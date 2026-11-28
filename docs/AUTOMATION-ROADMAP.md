@@ -4,7 +4,7 @@
 
 Approved scope: consolidate the existing Auto-Continue HUD into Chat Signals, add bounded session rollover and recovery, a multi-agent dashboard, and migrate the existing ChatGPT-specific quality-of-life tools. Firefox spare-profile QA is required before retiring any legacy userscript. Work directly on main per AGENTS.md. No production browser changes or signing are implied.
 
-M0 audit: complete (static source inspection). M1–M7: pending. No implementation, build, or browser QA has been performed by this audit. Resume at M1. Update this document after each milestone with commit/test evidence and outstanding gaps.
+M0 audit: complete. M1 foundation in progress: pure marker/wait parsing and continuation decision policy implemented and persisted; HUD, browser adapter and integration tests remain pending. M2–M7 pending. No browser changes or live QA yet. Resume at M1 HUD/adapter. Update this document after each milestone with commit/test evidence and outstanding gaps.
 
 ## Baseline
 
@@ -45,4 +45,6 @@ Development QA uses a separate Firefox profile, temporary unpacked extension and
 
 ## Handoff
 
-Next: M1 foundation: implement a pure marker/wait parser and automation decision module with isolated tests, then native HUD and extension storage adapter; wire the internal observer snapshot without altering inference. Read AGENTS.md and required observer documents before modifying any detection. Check the legacy userscript's current source when implementing parity. Record actual verification and distinguish isolated tests from authenticated browser QA.
+M1 foundation checkpoint: [automation-core.js](../src/automation-core.js) (057d6baa) and [policy tests](../tests/automation-core.test.cjs) (9e11be50). 74 exact assertions passed in an isolated JavaScript runtime using the same function bodies persisted to source and tests; both files were read back at their commits and matched. Node test runner, full repository checks and browser QA have not been run; direct GitHub checkout was unavailable in the execution environment. No manifest wiring or executable browser behavior changed. The pure core proposes preparation only, not a Send effect. Its inputs must come from trusted in-extension evidence and a bounded structural adapter; a later insertion/send adapter must synchronously latch, revalidate after insertion, and cancel on manual interaction.
+
+Next: M1 HUD and extension storage adapter, then internal observer snapshot wiring without altering inference. The block adapter must classify every top-level reply block and never flatten formatted or quoted content into marker candidates. Keep a fresh-terminal latch across the observer's unread-to-viewed transition; restored observations are never fresh. Before activation, ensure per-conversation lock, matching fresh reply, legacy HUD exclusion, settings parity, bounded scheduling and final composer revalidation. Read AGENTS.md and required observer documents before modifying any detection. Check the legacy userscript's current source when implementing parity. Record actual verification and distinguish isolated tests from authenticated browser QA.
