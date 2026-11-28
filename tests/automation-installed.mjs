@@ -15,6 +15,8 @@ const names=['core','settings','hud','observer','controller','dom','runtime','br
 const route='https://chatgpt.com/c/synthetic-automation-installed';
 const newRoute='https://chatgpt.com/';
 const newAssigned='https://chatgpt.com/c/synthetic-first-chat';
+const shellRoute='https://chatgpt.com/g/g-p-shellqa/project';
+const shellAssigned='https://chatgpt.com/g/g-p-shellqa/c/synthetic-first-chat';
 const newProject='https://chatgpt.com/g/g-p-freshqa/project';
 const projectAssigned='https://chatgpt.com/g/g-p-freshqa/c/synthetic-first-chat';
 const qolRoute='https://chatgpt.com/c/synthetic-qol-installed';
@@ -30,7 +32,8 @@ const html=`<!doctype html><html><head><title>Synthetic automation</title></head
 <form><div id="prompt-textarea" contenteditable="true" style="min-height:36px;border:1px solid gray"><p><br></p></div><button type="button" data-testid="send-button" disabled>Send</button></form>
 </main><script>
 window.syntheticSends=[];
-if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project')document.querySelector('#turns').replaceChildren();
+const shell=location.pathname==='/g/g-p-shellqa/project';
+if(location.pathname==='/'||location.pathname==='/g/g-p-freshqa/project'||shell)document.querySelector('#turns').replaceChildren();
 const editor=document.querySelector('#prompt-textarea'),send=document.querySelector('[data-testid="send-button"]'),turns=document.querySelector('#turns');
 editor.addEventListener('input',()=>{send.disabled=!editor.textContent.trim();});
 send.addEventListener('click',()=>{
@@ -41,11 +44,14 @@ send.addEventListener('click',()=>{
    history.pushState({},'',destination);window.dispatchEvent(new PopStateEvent('popstate'));
  }
  const n=window.syntheticSends.length;
+ if(shell&&n===1)setTimeout(()=>history.pushState({},'', '/g/g-p-shellqa/c/synthetic-first-chat'),700);
  editor.innerHTML='<p><br></p>';send.disabled=true;
  const u=document.createElement('article');u.dataset.testid='conversation-turn-user-'+n;
- u.innerHTML='<div data-message-author-role="user" data-message-id="synthetic-u'+n+'">Synthetic user</div>';turns.append(u);
+ u.innerHTML='<div data-message-author-role="user" data-message-id="synthetic-u'+n+'">Synthetic user</div>';
+ if(shell){u.dataset.turnKey='synthetic-u'+n;u.firstElementChild.removeAttribute('data-message-id');}turns.append(u);
  const a=document.createElement('article');a.dataset.testid='conversation-turn-assistant-'+n;
- a.innerHTML='<div data-message-author-role="assistant" data-message-id="synthetic-a'+n+'"><div class="markdown"></div></div>';turns.append(a);
+ a.innerHTML='<div data-message-author-role="assistant" data-message-id="synthetic-a'+n+'"><div class="markdown"></div></div>';
+ if(shell){a.dataset.turnKey='synthetic-a'+n;a.firstElementChild.removeAttribute('data-message-id');}turns.append(a);
  const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop';document.querySelector('form').append(stop);
  setTimeout(()=>{
    if(location.pathname.includes('synthetic-notice-')){
@@ -78,7 +84,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
- await context.route(/^https?:\/\//,r=>[route,newRoute,newProject,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route(/^https?:\/\//,r=>[route,newRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -320,7 +326,7 @@ try{
  console.log('PASS: installed strict length notice offers guidance, ambiguous and mixed notices do not, no rollover send');
  // Fresh unassigned chat: arm before first manual Send, then assign a
  // conversation in the same document. No first prompt is automated.
- for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned]]){
+ for(const [landingURL,assignedURL] of [[newRoute,newAssigned],[newProject,projectAssigned],[shellRoute,shellAssigned]]){
    const fresh=await visit(landingURL);
    await press(fresh,'Start');
    await waitFor(fresh,async()=> (await status(fresh)).includes('first message in this new chat'),'new chat armed');

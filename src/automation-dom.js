@@ -48,9 +48,27 @@
   }
   function directId(role,kind){
     const actual=role?.closest(`[data-message-author-role="${kind}"]`)||role;
-    const raw=actual?.getAttribute('data-message-id');
-    // Do not use shared turn keys or positional IDs as reply ownership.
-    return typeof raw==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(raw)?kind+':'+raw:null;
+    if(!actual)return null;
+    const valid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(x);
+    const raw=actual.getAttribute('data-message-id');
+    if(valid(raw))return kind+':'+raw;
+    // Modern shell turns expose an explicit opaque turn key rather than
+    // a message ID. Qualify it by role; never use positional test IDs.
+    const wrapper=actual.closest('[data-turn-key]');
+    const key=wrapper?.getAttribute('data-turn-key');
+    if(!valid(key)||!actual.matches(kind==='user'?USER:ASSISTANT))return null;
+    return kind+':turn:'+key;
+  }
+  function firstUser(main){
+    if(!main?.isConnected)return null;
+    const nodes=main.querySelectorAll(USER);
+    if(nodes.length===0||nodes.length>16)return null;
+    const ids=new Set();
+    for(const node of nodes){
+      const id=directId(node,'user');if(!id)return null;
+      ids.add(id);
+    }
+    return ids.size===1?[...ids][0]:null;
   }
   function one(items){return items.length===1?items[0]:null;}
   function boundedMatches(scope,selector,cap=2048){
@@ -199,6 +217,6 @@
       sameEditor:editor===expectedEditor,exactText:safe&&value==='continue'&&editor.childElementCount<=1,
       enabledSend,editor,send});
   }
-  root.ChatSignalsAutomationDOM=Object.freeze({pair,classifyBlocks,composer});
+  root.ChatSignalsAutomationDOM=Object.freeze({pair,firstUser,classifyBlocks,composer});
   if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationDOM;
 })(globalThis);

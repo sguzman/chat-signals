@@ -7,15 +7,25 @@
    let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null,transportAttempt=null;
    const initialURL=typeof win.location?.href==='string'?win.location.href:null;
    const landingURL=initialURL&&root.ChatSignalsColor&&!root.ChatSignalsColor.identity(initialURL)?initialURL:null;
-   let review=null,reviewTimer=null,claimGeneration=0,attachmentRevision=0,newChat=null,newChatTimer=null;
+   let review=null,reviewTimer=null,claimGeneration=0,attachmentRevision=0,newChat=null,newChatTimer=null,newChatProbe=null;
    function cancelNewChat(reason='stopped'){
      if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
+     if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
      if(!newChat)return false;
      newChat=null;metadataView={phase:'stopped',reason};show();refreshMetadata();return true;
    }
    function newChatDeadline(ms){
      if(newChatTimer!==null)win.clearTimeout(newChatTimer);
-     newChatTimer=win.setTimeout(()=>cancelNewChat('new-chat-timeout'),ms);
+     newChatTimer=win.setTimeout(()=>cancelNewChat(newChat?.stage==='assigned'?'new-chat-evidence-timeout':newChat?.stage==='submitted'?'new-chat-timeout':'new-chat-arm-expired'),ms);
+   }
+   function probeNewChat(){
+     if(newChatProbe!==null||!newChat||newChat.stage==='armed')return;
+     newChatProbe=win.setTimeout(()=>{
+       newChatProbe=null;
+       if(disposed||!newChat)return;
+       try{owner.resample?.();}catch{/* stop at bounded deadline */}
+       if(newChat)probeNewChat();
+     },250);
    }
    function landingScope(){
      const colors=root.ChatSignalsColor,nav=root.ChatSignalsRolloverNavigation;
@@ -51,27 +61,29 @@
        event.type==='keydown'?target===c.editor||c.editor.contains(target):
        event.type==='submit'?target===c.editor.closest('form'):false;
      if(!owns)return false;
-     newChat.stage='submitted';newChatDeadline(30000);
+     newChat.stage='submitted';newChatDeadline(30000);probeNewChat();
      metadataView={phase:'armed',count:0,max:newChat.prefs.max,newChat:true,newChatSubmitted:true};show();return true;
    }
    function promoteNewChat(url){
      if(!newChat||newChat.stage!=='submitted'||legacy())return false;
      const scope=root.ChatSignalsRolloverEvidence?.scopeFromURL(url,root.ChatSignalsColor);
      if(!scope||scope.kind!==newChat.scope.kind||scope.scope!==newChat.scope.scope)return false;
-     newChat.stage='assigned';newChat.target=url;newChatDeadline(30000);return true;
+     newChat.stage='assigned';newChat.target=root.ChatSignalsColor.identity(url)?.key;newChatDeadline(30000);
+     metadataView={phase:'armed',count:0,max:newChat.prefs.max,newChat:true,newChatAssigned:true};show();return true;
    }
    function startAssignedNewChat(){
      if(!newChat||newChat.stage!=='assigned')return;
-     if(win.location.href!==newChat.target||legacy()){cancelNewChat('identity-changed');return;}
+     if(root.ChatSignalsColor.identity(win.location.href)?.key!==newChat.target||legacy()){cancelNewChat('identity-changed');return;}
      const s=read();
      if(!s||s.notice||s.evidence.historical||s.evidence.epoch!==1)return;
      if(!['submitted','generating','verifying','finished'].includes(s.evidence.phase)){cancelNewChat('new-chat-unsafe');return;}
      const main=owner.live()?.main;
-     const users=main?.querySelectorAll('[data-message-author-role="user"]');
-     if(!users||users.length===0||!s.evidence.user)return;
-     if(users.length!==1||users[0].getAttribute('data-message-id')!==s.evidence.user.slice(5)){cancelNewChat('new-chat-unsafe');return;}
+     if(!s.evidence.user)return;
+     const first=DOM.firstUser(main);
+     if(!first||first!==s.evidence.user){cancelNewChat('new-chat-unsafe');return;}
      const prefs=newChat.prefs;
      if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
+     if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
      newChat=null;
      // The first manual submission has already happened; arm against its
      // observed epoch-zero baseline only after acquiring the assigned lock.

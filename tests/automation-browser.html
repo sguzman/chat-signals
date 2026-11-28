@@ -28,6 +28,13 @@ try{
  eq(getPair(main.querySelector('form')).body,null,'unowned body');
  owner=setup(true);
  eq(parse(owner).status,'CONTINUE','shared role wrapper');
+ for(const el of main.querySelectorAll('[data-message-id]'))el.removeAttribute('data-message-id');
+ eq(getPair(owner).user,'user:turn:shared','shell user identity');
+ eq(getPair(owner).assistant,'assistant:turn:shared','role-qualified shell assistant identity');
+ eq(dom.firstUser(main),'user:turn:shared','sole logical first user');
+ const extraUser=document.createElement('div');extraUser.setAttribute('data-message-author-role','user');extraUser.setAttribute('data-message-id','other');main.append(extraUser);
+ eq(dom.firstUser(main),null,'multiple logical users refused');extraUser.remove();
+ eq(parse(owner).status,'CONTINUE','shell shared body marker');
  let body=getPair(owner).body;
  body.innerHTML='<p><strong>[[CONTINUE]]</strong></p>';
  eq(parse(owner).kind,'stop','formatted marker');

@@ -730,6 +730,7 @@
           ack=>resolve(chrome.runtime.lastError?{ok:false}:ack||{ok:false}));}catch{resolve({ok:false});}});
       }
       automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
+        resample:schedule,
         openHandoff:request=>handoffMessage('chat-signals-handoff-open/v1',request),
         cancelHandoff:()=>handoffMessage('chat-signals-handoff-cancel/v1'),
         claimHandoff:request=>handoffMessage('chat-signals-handoff-claim/v1',request),
