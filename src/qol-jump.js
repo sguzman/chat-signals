@@ -34,7 +34,7 @@
    const main=doc.querySelector('main');if(!main)return 'unavailable';
    const nodes=siblingWalk(main);if(!nodes?.length)return 'unavailable';
    const rects=nodes.map(n=>n.getBoundingClientRect());
-   const edge=Math.max(0,main.getBoundingClientRect().top)+16;
+   const edge=Math.max(0,main.getBoundingClientRect().top);
    const i=choose(rects,edge,direction);
    if(i<0)return 'boundary';
    if(!nodes[i].isConnected||!main.contains(nodes[i]))return 'unavailable';

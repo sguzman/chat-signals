@@ -13,6 +13,7 @@ const staged=path.join(temp,'extension');
 const profile=path.join(temp,'profile');
 const names=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts'];
 const route='https://chatgpt.com/c/synthetic-automation-installed';
+const qolRoute='https://chatgpt.com/c/synthetic-qol-installed';
 const handoffRoute='https://chatgpt.com/g/g-p-synthetic/c/synthetic-handoff';
 const landing='https://chatgpt.com/g/g-p-synthetic/project';
 const assigned='https://chatgpt.com/g/g-p-synthetic/c/synthetic-handoff-destination';
@@ -68,7 +69,7 @@ try{
  await writeFile(path.join(staged,'manifest.json'),JSON.stringify(manifest));
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
- await context.route(/^https?:\/\//,r=>[route,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ await context.route(/^https?:\/\//,r=>[route,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -308,6 +309,66 @@ try{
    await tab.page.close();
  }
  console.log('PASS: installed strict length notice offers guidance, ambiguous and mixed notices do not, no rollover send');
+ // QoL tests run in their own synthetic chat, after the automation gates.
+ const qtab=await visit(qolRoute);
+ await qtab.page.evaluate(()=>{
+   const main=document.querySelector('main'),turns=document.querySelector('#turns'),form=document.querySelector('form');
+   document.querySelector('nav').style.display='none';
+   document.body.style.margin='0';
+   main.style.paddingBottom='100px';
+   form.style.cssText='position:fixed;bottom:0;left:0;width:100%;height:80px;background:white';
+   turns.firstElementChild.style.height='1000px';
+   const body=turns.lastElementChild.querySelector('.markdown');
+   const block=document.createElement('div');block.style.height='1200px';
+   const copy=document.createElement('button');copy.type='button';copy.setAttribute('aria-label','Copy code');copy.textContent='Copy code';
+   const pre=document.createElement('pre');pre.textContent='Synthetic code';block.append(copy,pre);body.append(block);
+   window.syntheticCopies=0;copy.addEventListener('click',()=>window.syntheticCopies++);
+   const input=document.createElement('input');input.type='file';input.accept='.txt';input.hidden=true;form.append(input);
+   window.syntheticUploads=[];
+   input.addEventListener('change',async()=>{const file=input.files[0];window.syntheticUploads.push({type:file.type,text:await file.text(),name:file.name});});
+ });
+ for(const name of ['↑ Previous message','↓ Next message','Copy visible block','Attach clipboard as .txt']){
+   const node=(await hud(qtab)).find(n=>n.nodeName==='BUTTON'&&label(n)===name);
+   assert.ok(node,'QoL button exists');
+   // Navigation buttons are hidden by their shared parent.
+   if(name.includes('message'))assert.ok((await hud(qtab)).some(n=>attr(n,'id')==='message-jump'&&attr(n,'hidden')!==null));
+   else assert.notEqual(attr(node,'hidden'),null,'default off');
+ }
+ await press(qtab,'⚙');
+ async function enable(labelText,key){
+   const node=(await hud(qtab)).find(n=>n.nodeName==='LABEL'&&label(n)===labelText);
+   assert.ok(node,'QoL setting exists');
+   const input=flatten(node).find(n=>n.nodeName==='INPUT');
+   await qtab.cdp.send('DOM.scrollIntoViewIfNeeded',{nodeId:input.nodeId});
+   const {model}=await qtab.cdp.send('DOM.getBoxModel',{nodeId:input.nodeId});
+   const q=model.content;await qtab.page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);
+   await waitFor(qtab,async()=>worker.evaluate(async k=>(await chrome.storage.local.get(k))[k]===true,'chatSignalsAutomationV1.'+key),'QoL preference saved');
+ }
+ await enable('Current-message navigation','messageJump');
+ await enable('Sticky copy (visible block)','stickyCopy');
+ await enable('Clipboard text attachment','textAttachment');
+ await press(qtab,'⚙');
+ await qtab.page.evaluate(()=>window.scrollTo(0,0));
+ await press(qtab,'↓ Next message');
+ await qtab.page.waitForFunction(()=>window.scrollY>800);
+ await press(qtab,'Copy visible block');
+ await qtab.page.waitForFunction(()=>window.syntheticCopies===1);
+ await press(qtab,'↑ Previous message');
+ await qtab.page.waitForFunction(()=>window.scrollY<50);
+ await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:'https://chatgpt.com'});
+ await qtab.page.locator('#prompt-textarea').fill('synthetic draft');
+ await qtab.page.evaluate(()=>navigator.clipboard.writeText('Synthetic clipboard attachment'));
+ await press(qtab,'Attach clipboard as .txt');
+ await qtab.page.waitForFunction(()=>window.syntheticUploads.length===1);
+ const upload=await qtab.page.evaluate(()=>window.syntheticUploads[0]);
+ assert.equal(upload.text,'Synthetic clipboard attachment');assert.equal(upload.type,'text/plain');assert.match(upload.name,/^clipboard-.*\.txt$/);
+ assert.equal(await qtab.page.locator('#prompt-textarea').textContent(),'synthetic draft');
+ assert.deepEqual(await qtab.page.evaluate(()=>window.syntheticSends),[],'QoL never submits');
+ await press(qtab,'Attach clipboard as .txt');
+ assert.equal(await qtab.page.evaluate(()=>window.syntheticUploads.length),1,'existing file prevents second upload');
+ assert.equal(JSON.stringify(await worker.evaluate(async()=>chrome.storage.local.get(null))).includes('Synthetic clipboard attachment'),false);
+ await qtab.page.close();
+ console.log('PASS: installed opt-in QoL navigation, native copy and one-shot clipboard attachment without submit');
  console.log('PASS: staged installed automation, trusted arm, conversation lock, fresh completion, single continuation, terminal stop and reload');
 }finally{
  if(context)await context.close();
