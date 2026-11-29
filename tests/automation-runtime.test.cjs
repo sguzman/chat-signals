@@ -51,6 +51,9 @@ async function suite(runtime,controller,core,eq){
     if(fault==='manual')b.r.manual();else b[fault]();
     b.advance(4250);check(b.counts().clicks,0,fault+' never clicks');check(b.r.snapshot().phase,'stopped',fault+' stops');
   }
+  const readonly=fixture();readonly.r.start({prepareDraft:false});readonly.live();readonly.finish();readonly.advance(4000);
+  check(readonly.r.snapshot().phase,'ready','read-only ready');check(readonly.counts().inserts,0,'read-only never inserts');check(readonly.counts().clicks,0,'read-only never sends');
+  readonly.nextManual();check(readonly.r.snapshot().count,1,'read-only manual turn counted');readonly.r.stop();
   const cancelled=fixture();cancelled.r.start({});cancelled.r.manual({explicitCancel:true});check(cancelled.r.snapshot().phase,'stopped','explicit cancel disarms initial armed state');cancelled.advance(6000);check(cancelled.counts().clicks,0,'no send after explicit cancellation');
   const denied=fixture({denied:true});denied.r.start({});check(denied.r.snapshot().reason,'lease-unavailable','lock denied');
   const late=fixture({defer:true});late.r.start({});check(late.view().phase,'acquiring','pending lock');late.r.stop();late.lateLock();check(late.r.snapshot().phase,'stopped','late acquisition cannot rearm');check(late.counts().jobs,0,'no timer after cancellation');

@@ -23,7 +23,7 @@ function suite(api,eq){
  check(api.project({phase:'stopped',count:2,max:30,reason:'observer-limit'},ctx).reason,'limit','limit reason');
  check(api.project({phase:'stopped',reason:'arbitrary synthetic text'},ctx).reason,'invalid','unknown reason sanitized');
  check(api.project({phase:'stopped',reason:'QA_REQUIRED'},ctx).reason,'QA_REQUIRED','terminal reason');
- check(api.project({phase:'sent',count:1,max:2,dueAt:now+1},ctx).dueAt,null,'no stale deadline');
+ check(api.project({phase:'ready',count:1,max:2,dueAt:now+1},ctx).dueAt,null,'no stale deadline');
  check(api.project({phase:'inserting',count:1,max:2,dueAt:now,source:'continue'},ctx).lease,true,'insertion');
  check(api.newer(a,a),false,'duplicate');check(api.newer(a,{...a,sequence:2}),true,'new sequence');
  check(api.newer(a,{...a,scope:2,sequence:99}),false,'old scope');

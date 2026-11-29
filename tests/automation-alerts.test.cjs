@@ -14,7 +14,7 @@ function alertSuite(api,eq){
  api.dispatch('WAITING',{alerts:{WAITING:[false,false]}},effects);check(seen.length,2,'disabled');
  check(api.dispatch('unknown',{alerts:{}},effects),false,'unknown rejected');
  check(api.dispatch('failed',{alerts:{failed:[true,true]}},{desktop(){throw Error('fixture');},sound:k=>seen.push(k)}),true,'desktop failure isolated');
- check(seen.at(-1),'error','error sound');check(Object.keys(api.labels).length,14,'vocabulary');return n;
+ check(seen.at(-1),'error','error sound');check(Object.keys(api.labels).length,15,'vocabulary');return n;
 }
 async function backgroundSuite(load,eq){
  const listeners={},notifications=[],session={},local={};let url='https://chatgpt.com/c/synthetic-conversation';
