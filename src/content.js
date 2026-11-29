@@ -357,7 +357,9 @@
     if(document.title===desired)return;
     const now=performance.now();
     if(now-titleWriteWindow>=60000){titleWriteWindow=now;titleWriteCount=0;}
-    if(titleWriteCount>=12)return; // fail quiet under pathological site churn
+    // Reserve two writes for response-state transitions and reminder cleanup.
+    const countdownTick=Boolean(suffix.startsWith('⏱ ')&&document.title===ownedTitle&&document.title.startsWith(prefix+' ⏱ '));
+    if(titleWriteCount>=(countdownTick?10:12))return; // bounded site contention
     titleWriteCount++;
     ownedTitle=desired;ownedBase=base;
     document.title=desired;
