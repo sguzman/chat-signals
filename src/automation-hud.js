@@ -184,6 +184,9 @@
       inputs.set(key,input);
       input.addEventListener('change',e=>{if(e.isTrusted)save(key,input.valueAsNumber);});
     }
+    const draftLabel=add(panel,'label','Prepare unsent continue draft');
+    const draftToggle=add(draftLabel,'input');draftToggle.type='checkbox';inputs.set('prepareDraft',draftToggle);
+    draftToggle.addEventListener('change',e=>{if(e.isTrusted)save('prepareDraft',draftToggle.checked);});
     const handoffLabel=add(panel,'label','Offer context handoff (manual)');
     const handoffToggle=add(handoffLabel,'input');handoffToggle.type='checkbox';
     inputs.set('rolloverOffer',handoffToggle);

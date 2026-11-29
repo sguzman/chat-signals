@@ -95,7 +95,7 @@
   }
   // Pure revalidation. The caller must synchronously latch the in-flight state
   // before any DOM send effect and must never retry uncertain delivery.
-  function authorizeSend(run,evidence,blocks,pending,composer,now){
+  function authorizeSend(run,evidence,blocks,pending,composer,now,readOnly=false){
     const problem=guard(run,evidence,now);
     if(problem)return fail(problem);
     if(!pending||pending.kind!=='schedule'||pending.route!==run.route||
@@ -109,6 +109,7 @@
     if(marker.kind!=='marker'||marker.raw!==pending.raw||
       !['CONTINUE','WAITING'].includes(marker.status))return fail('marker-changed');
     if(now<pending.dueAt)return Object.freeze({kind:'wait',seconds:Math.ceil((pending.dueAt-now)/1000)});
+    if(readOnly)return Object.freeze({kind:'ready'});
     if(!composer||composer.unique!==true||composer.empty!==true||
       composer.attachmentFree!==true||composer.manualInterference!==false||
       composer.stopVisible!==false||composer.legacyHUD!==false)return fail('composer-unsafe');

@@ -76,6 +76,12 @@
           if(v.phase==='waiting')emit('WAITING');
         }
         if(['delay','waiting'].includes(v.phase)&&now>=v.dueAt){
+          if(prefs?.prepareDraft===false){
+            const decision=controller.ready(s.evidence,blocks(s.body),now);
+            if(finishIfStopped())return;
+            if(decision.kind==='ready')emit('ready');
+            render();queue(1000);return;
+          }
           const c=freshComposer(s);
           if(!c?.editor){stop('composer-unsafe');return;}
           const decision=controller.prepare(s.evidence,blocks(s.body),c,now);

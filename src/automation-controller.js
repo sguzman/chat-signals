@@ -70,6 +70,18 @@
       pending=decision;run.deadline=decision.deadline;
       stage=decision.source==='continue'?'delay':'waiting';return snapshot();
     }
+    function ready(e,blocks,now){
+      observe(e,now);
+      if(!run||!['delay','waiting'].includes(stage))return Object.freeze({kind:'stop',reason:reason||'not-scheduled'});
+      const decision=core.authorizeSend(run,e,blocks,pending,null,now,true);
+      if(decision.kind==='stop'){stop(decision.reason);return decision;}
+      if(decision.kind==='ready')enterReady(e);
+      return decision;
+    }
+    function enterReady(e){
+      run.baselineUser=run.user;run.priorAssistant=e.assistant;
+      run.user=null;run.sawActivity=false;run.inFlight=false;run.deadline=Number.MAX_SAFE_INTEGER;pending=null;stage='ready';
+    }
     function prepare(e,blocks,composer,now){
       observe(e,now);
       if(!run||!['delay','waiting'].includes(stage))return Object.freeze({kind:'stop',reason:reason||'not-scheduled'});
@@ -95,7 +107,7 @@
       run.user=null;run.sawActivity=false;run.inFlight=false;run.deadline=Number.MAX_SAFE_INTEGER;pending=null;stage='ready';
       return Object.freeze({kind:'ready',count:run.count});
     }
-    return Object.freeze({arm,observe,plan,prepare,confirm,stop,snapshot});
+    return Object.freeze({arm,observe,plan,prepare,confirm,ready,stop,snapshot});
   }
   root.ChatSignalsAutomationController=Object.freeze({create});
   if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationController;
