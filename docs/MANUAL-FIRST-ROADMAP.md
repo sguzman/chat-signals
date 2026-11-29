@@ -36,3 +36,5 @@ Native controller now transitions to Ready without granting a click decision. Ru
 Read-only preference checkpoint: optional draft preparation is enabled by default; disabling it bypasses composer access and uses the same fresh-marker revalidation before Ready. Existing unsafe-composer behavior still stops conservatively. Prior CI: manifest passed, unit and browser gates failed; diagnosis pending. No release yet.
 
 CI repair checkpoint: updated stale alert vocabulary and Ready metadata fixtures; scoped synthetic manual Send locators to forms after strict-mode duplicate failure. Added read-only lifecycle assertions. Browser selector repair remains subject to CI.
+
+Title countdown checkpoint: existing title writer now renders a route-scoped Ready or rounded ten-second countdown from native metadata, without adding a timer. Existing twelve-write budget retained. Syntax checked only; title cleanup, budget saturation and installed behavior require regression verification.

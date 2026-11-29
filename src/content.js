@@ -9,6 +9,7 @@
   const tracker=state.create();
   // Native automation is optional at runtime and never armed on load.
   let automationBridge=null,automationPublisher=null,automationRegisteredScope=0;
+  let titleReminder=null;
   const eventAlerts=globalThis.ChatSignalsAlerts?.create();
   // Brief recoverable connection notices should not produce desktop alerts.
   const INTERRUPTION_GRACE_MS=5000;
@@ -323,6 +324,11 @@
   function stopWatchingTitle(){
     titleObserver?.disconnect();titleObserver=null;watchedTitle=null;
   }
+  function rootCountdown(seconds){
+    const h=Math.floor(seconds/3600),m=Math.floor(seconds/60)%60,s=seconds%60;
+    const pad=n=>String(n).padStart(2,'0');
+    return h?h+':'+pad(m)+':'+pad(s):m+':'+pad(s);
+  }
   function maintainTitle(){
     maintainFavicon();
     const r=tracker.snapshot();
@@ -337,7 +343,16 @@
         titleObserver.observe(node,{childList:true,characterData:true,subtree:true});
       }
     }
-    const desired=prefix+' '+strip(document.title);
+    const reminder=titleReminder?.scope===routeNonce?titleReminder.view:null;
+    let suffix='';
+    if(reminder?.phase==='ready')suffix='READY · ';
+    else if(['delay','waiting'].includes(reminder?.phase)&&Number.isFinite(reminder.dueAt)){
+      const seconds=Math.max(0,Math.ceil((reminder.dueAt-Date.now())/10000)*10);
+      const formatted=rootCountdown(seconds);
+      if(formatted)suffix='⏱ '+formatted+' · ';
+    }
+    const base=strip(document.title).replace(/^(?:READY|⏱ \d+:\d{2}(?::\d{2})?) · /u,'');
+    const desired=prefix+' '+suffix+base;
     if(document.title===desired)return;
     const now=performance.now();
     if(now-titleWriteWindow>=60000){titleWriteWindow=now;titleWriteCount=0;}
@@ -721,7 +736,7 @@
   function dispose(){
     disposed=true;
     try{automationBridge?.dispose();}catch{/* observation still disposes */}
-    automationBridge=null;
+    automationBridge=null;titleReminder=null;
     cancelInterruptionGrace();
     observer?.disconnect();observer=null;
     faviconObserver?.disconnect();faviconObserver=null;
@@ -777,6 +792,7 @@
         cancelHandoff:()=>handoffMessage('chat-signals-handoff-cancel/v1'),
         claimHandoff:request=>handoffMessage('chat-signals-handoff-claim/v1',request),
         metadata(view){
+          if(!disposed&&current&&color.identity(location.href)?.key===current.key){titleReminder={scope:routeNonce,view};maintainTitle();}
           if(!disposed&&current&&automationRegisteredScope===routeNonce&&color.identity(location.href)?.key===current.key)
             automationPublisher?.publish(view,routeNonce);
         },
