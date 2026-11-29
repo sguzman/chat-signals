@@ -34,25 +34,26 @@ async function suite(runtime,controller,core,eq){
       if(limit<=0)throw Error('timer loop');now=to;
     }
     function live(){state={...state,epoch:2,revision:2,phase:'generating',historical:false,seenActivity:true,reason:'stop-visible',confidence:'observed',user:'u2',assistant:'a2'};r.wake();advance(now);}
+    function nextManual(){draft='';state={...state,epoch:3,revision:4,user:'u3',assistant:'a3',phase:'generating',freshTerminal:false,confidence:'observed',reason:'stop-visible'};r.manual();r.wake();advance(now);}
     function finish(){state={...state,revision:3,phase:'finished',freshTerminal:true,reason:'fresh-assistant-terminal-action',confidence:'inferred'};r.wake();advance(now);}
-    return {r,advance,live,finish,emitted,offers,lengthOffers,limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
+    return {r,advance,live,finish,nextManual,emitted,offers,lengthOffers,limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
       draft:()=>draft,edit:value=>{draft=value},attach:()=>{attachmentFree=false},disableSend:()=>{enabled=false},legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
       lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}}};
   }
   const a=fixture();a.r.start({});check(a.view().phase,'armed','armed');a.advance(0);a.r.manual();check(a.r.snapshot().phase,'armed','initial manual allowed');
   a.live();a.finish();a.advance(1000);check(a.r.snapshot().phase,'delay','schedule');a.advance(3999);check(a.counts().inserts,0,'no early insert');
   a.advance(4000);check(a.counts().inserts,1,'one insert');check(a.counts().clicks,0,'no click before confirmation');
-  a.advance(4250);check(a.counts().clicks,1,'single click');a.advance(10000);check(a.counts().clicks,1,'no blind retry');
-  a.advance(49250);check(a.r.snapshot().phase,'stopped','unconfirmed send expires');check(a.r.snapshot().reason,'send-uncertain','unconfirmed send is uncertain delivery');await Promise.resolve();check(a.counts().releases,1,'lease released');check(a.counts().jobs,0,'timer cleaned');
+  a.advance(4250);check(a.r.snapshot().phase,'ready','unsent draft ready');check(a.counts().clicks,0,'never clicks');check(a.r.snapshot().count,0,'no count for draft');
+  a.advance(49250);check(a.r.snapshot().phase,'ready','ready remains armed');check(a.counts().inserts,1,'no duplicate insertion');
+  a.nextManual();check(a.r.snapshot().phase,'active','manual turn allowed');check(a.r.snapshot().count,1,'manual turn charged');a.r.stop();await Promise.resolve();check(a.counts().releases,1,'lease released');check(a.counts().jobs,0,'timer cleaned');
   for(const fault of ['manual','legacy','notice','navigate','replace','changeMarker']){
     const b=fixture();b.r.start({});b.live();b.finish();b.advance(4000);
     if(fault==='manual')b.r.manual();else b[fault]();
-    b.advance(4250);check(b.counts().clicks,0,fault+' blocks click');check(b.r.snapshot().phase,'stopped',fault+' stops');
+    b.advance(4250);check(b.counts().clicks,0,fault+' never clicks');check(b.r.snapshot().phase,'stopped',fault+' stops');
   }
   const cancelled=fixture();cancelled.r.start({});cancelled.r.manual({explicitCancel:true});check(cancelled.r.snapshot().phase,'stopped','explicit cancel disarms initial armed state');cancelled.advance(6000);check(cancelled.counts().clicks,0,'no send after explicit cancellation');
   const denied=fixture({denied:true});denied.r.start({});check(denied.r.snapshot().reason,'lease-unavailable','lock denied');
   const late=fixture({defer:true});late.r.start({});check(late.view().phase,'acquiring','pending lock');late.r.stop();late.lateLock();check(late.r.snapshot().phase,'stopped','late acquisition cannot rearm');check(late.counts().jobs,0,'no timer after cancellation');
-  const fail=fixture({clickFails:true});fail.r.start({});fail.live();fail.finish();fail.advance(4250);check(fail.counts().clicks,1,'click attempted');check(fail.r.snapshot().phase,'stopped','uncertain effect stops');check(fail.r.snapshot().reason,'send-uncertain','throwing click classified as uncertain delivery');fail.advance(10000);check(fail.counts().clicks,1,'no retry');
   for(const option of ['insertFails','insertThrows']){
     const f=fixture({[option]:true});f.r.start({});f.live();f.finish();f.advance(4000);
     check(f.r.snapshot().reason,'insertion-failed',option+' diagnosis');
@@ -68,20 +69,17 @@ async function suite(runtime,controller,core,eq){
     check(f.counts().inserts,0,'no overwrite');check(f.counts().clicks,0,'no click');
     check(f.draft(),change==='draft'?'synthetic human draft':'','draft preserved');
   }
-  for(const change of ['draft','attachment','disabled']){
+  for(const change of ['draft','attachment']){
     const f=fixture();f.r.start({});f.live();f.finish();f.advance(4000);
     if(change==='draft')f.edit('synthetic changed draft');else if(change==='attachment')f.attach();else f.disableSend();
     f.advance(4250);check(f.r.snapshot().reason,'composer-unsafe',change+' vetoes confirmed send');
     check(f.counts().clicks,0,'no click');check(f.r.snapshot().count,0,'no send charged');
     check(f.draft(),change==='draft'?'synthetic changed draft':'continue','draft retained');
   }
-  const ambiguous=fixture({clickReturnsFalse:true});ambiguous.r.start({});ambiguous.live();ambiguous.finish();ambiguous.advance(4250);
-  check(ambiguous.r.snapshot().reason,'send-uncertain','false click response uncertain');
-  check(ambiguous.r.snapshot().count,1,'attempt charged');ambiguous.advance(10000);check(ambiguous.counts().clicks,1,'no repeat');
-  const afterClick=fixture();afterClick.r.start({rolloverOffer:true});afterClick.live();afterClick.finish();afterClick.advance(4250);
-  afterClick.limit();check(afterClick.r.snapshot().reason,'send-uncertain','limit before confirmation uncertain');
-  check(afterClick.r.snapshot().count,1,'charge retained');check(afterClick.lengthOffers.length,0,'no handoff after uncertain click');
-  afterClick.advance(10000);check(afterClick.counts().clicks,1,'no repeat after notice');
+  const noButton=fixture();noButton.r.start({});noButton.live();noButton.finish();noButton.advance(4000);noButton.disableSend();noButton.advance(4250);
+  check(noButton.r.snapshot().phase,'ready','draft needs no enabled Send');check(noButton.counts().clicks,0,'no send effect');
+  const afterReady=fixture();afterReady.r.start({rolloverOffer:true});afterReady.live();afterReady.finish();afterReady.advance(4250);
+  afterReady.limit();check(afterReady.r.snapshot().reason,'observer-limit','limit stops ready');check(afterReady.r.snapshot().count,0,'draft not charged');check(afterReady.lengthOffers.length,0,'no handoff from ready');
   const milestone=fixture({milestone:true});milestone.r.start({});milestone.live();milestone.finish();milestone.advance(1000);
   check(milestone.emitted.join(','),'milestone,iteration','milestone before continuation alert');
   milestone.advance(3000);check(milestone.emitted.join(','),'milestone,iteration','no countdown alert replay');
@@ -92,7 +90,7 @@ async function suite(runtime,controller,core,eq){
   const waiting=fixture({marker:'[[WAITING: 5s]]'});waiting.r.start({});waiting.live();waiting.finish();waiting.advance(1000);
   check(waiting.emitted.join(','),'WAITING','waiting alert');waiting.advance(4000);check(waiting.emitted.length,1,'no waiting alert replay');
   const brokenAlert=fixture({alertFails:true});brokenAlert.r.start({});brokenAlert.live();brokenAlert.finish();brokenAlert.advance(4250);
-  check(brokenAlert.counts().clicks,1,'alert failure isolated from automation');
+  check(brokenAlert.r.snapshot().phase,'ready','alert failure isolated from readiness');check(brokenAlert.counts().clicks,0,'no send even after alert failure');
   for(const [marker,enabled,expected] of [['[[CONTEXT_LIMIT]]',true,1],['[[CONTEXT_LIMIT]]',false,0],['[[ALL_DONE]]',true,0],['[[QA_REQUIRED]]',true,0]]){
     const f=fixture({marker});f.r.start({rolloverOffer:enabled});f.live();f.finish();f.advance(1000);
     check(f.offers.length,expected,'context offer '+marker+' '+enabled);check(f.counts().clicks,0,'terminal no send');

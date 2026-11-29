@@ -1,9 +1,9 @@
 /* Explicitly armed browser runtime; effects injected by the isolated content-script owner. */
 (function runtimeModule(root){
   'use strict';
-  const active=new Set(['armed','active','settling','delay','waiting','inserting','sent']);
+  const active=new Set(['armed','active','settling','delay','waiting','inserting','ready']);
   const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
-  function create({controller,locks,read,blocks,composer,insert,click,legacy,update,alert,onContextLimit,onLengthLimit,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
+  function create({controller,locks,read,blocks,composer,insert,legacy,update,alert,onContextLimit,onLengthLimit,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
     let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null;
     const view=()=>controller.snapshot();
     function render(){
@@ -58,7 +58,7 @@
           if(notice==='limit'&&prefs?.rolloverOffer===true&&view().phase==='active'&&live.evidence.phase==='limit'){
             try{onLengthLimit?.(live.evidence,view());}catch{/* always stop */}
           }
-          stop(view().phase==='sent'?'send-uncertain':notice==='limit'?'observer-limit':notice==='interrupted'?'observer-interrupted':notice?'observer-failed':'unsafe-or-changed-page');return;
+          stop(notice==='limit'?'observer-limit':notice==='interrupted'?'observer-interrupted':notice?'observer-failed':'unsafe-or-changed-page');return;
         }
         const now=clock();
         controller.observe(s.evidence,now);
@@ -93,20 +93,17 @@
           if(decision.kind!=='wait'){stop(decision.reason||'not-prepared');return;}
         }else if(v.phase==='inserting'&&now>=insertAt+250){
           const c=freshComposer(s,editor);
-          if(!c?.send||c.sameEditor!==true){stop('composer-unsafe');return;}
+          if(!c?.editor||c.sameEditor!==true){stop('composer-unsafe');return;}
           const decision=controller.confirm(s.evidence,blocks(s.body),c,now);
           if(finishIfStopped())return;
-          if(decision.kind!=='click'){stop(decision.reason||'not-confirmed');return;}
-          // Count and in-flight latch are committed before the click.
-          // Never attempt another click if the effect throws or is ambiguous.
+          if(decision.kind!=='ready'){stop(decision.reason||'not-confirmed');return;}
           editor=null;
-          try{if(click(c.send)!==true){stop('send-uncertain');return;}}
-          catch{stop('send-uncertain');return;}
+          emit('ready');
         }
         render();
         if(release&&active.has(view().phase))queue(view().phase==='inserting'?250:Math.min(1000,Math.max(100,(view().dueAt??now+1000)-now)));
         else cleanup();
-      }catch{stop(view().phase==='sent'?'send-uncertain':'runtime-error');}
+      }catch{stop('runtime-error');}
     }
     function start(preferences,{firstSubmission=false}={}){
       if(disposed||acquiring||release)return false;
@@ -149,7 +146,7 @@
     // Called from trusted capture listeners for composer interaction.
     // A manual initial prompt is allowed only while explicitly armed.
     function manual({explicitCancel=false}={}){
-      if(acquiring||release&&(explicitCancel===true||view().phase!=='armed'))stop('manual-interference');
+      if(acquiring||release&&(explicitCancel===true||!['armed','ready'].includes(view().phase)))stop('manual-interference');
     }
     function wake(){
       // Coalesce observer notifications; no recursion into state publication.

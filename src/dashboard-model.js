@@ -1,7 +1,7 @@
 /* Read-only dashboard projection. No authority to send or resume. */
 (function modelModule(root){
  'use strict';
- const states=Object.freeze({idle:'Idle',acquiring:'Acquiring lock',armed:'Armed',active:'Running',settling:'Verifying',delay:'Continuing',waiting:'Waiting',inserting:'Preparing send',sent:'Awaiting evidence',stopped:'Stopped',unknown:'Unknown'});
+ const states=Object.freeze({idle:'Idle',acquiring:'Acquiring lock',armed:'Armed',active:'Running',settling:'Verifying',delay:'Continuing',waiting:'Waiting',inserting:'Preparing draft',ready:'Ready — manual send',stopped:'Stopped',unknown:'Unknown'});
  const reasons=Object.freeze({stopped:'Manually stopped',ALL_DONE:'Complete',QA_REQUIRED:'QA required',INPUT_REQUIRED:'Input required',BLOCKED:'Blocked',CONTEXT_LIMIT:'Context handoff',budget:'Budget reached',limit:'Limit reported',failed:'Failed',interrupted:'Interrupted',invalid:'Uncertain state',disposed:'Disposed','lease-unavailable':'Lock unavailable','lease-lost':'Lock lost','identity-changed':'Conversation changed','manual-interference':'Manual interaction',expired:'Expired','composer-unsafe':'Composer changed','send-uncertain':'Submission uncertain'});
  const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
@@ -12,7 +12,7 @@
      if(!r||!int(r.tabId,0,Number.MAX_SAFE_INTEGER)||seen.has(r.tabId)||!/^[a-f0-9]{16}$/.test(r.key||'')||
        typeof r.fresh!=='boolean'||typeof r.lease!=='boolean'||!has(states,r.phase))return null;
      if(!r.fresh&&(r.phase!=='unknown'||r.lease||r.count!==null||r.max!==null||r.dueAt!==null||r.reason!==null))return null;
-     if(r.fresh&&(!int(r.max,0,100)||!int(r.count,0,r.max)||r.phase==='unknown'||r.lease!==['armed','active','settling','delay','waiting','inserting','sent'].includes(r.phase)))return null;
+     if(r.fresh&&(!int(r.max,0,100)||!int(r.count,0,r.max)||r.phase==='unknown'||r.lease!==['armed','active','settling','delay','waiting','inserting','ready'].includes(r.phase)))return null;
      if(r.reason!==null&&!has(reasons,r.reason))return null;
      if(r.dueAt!==null&&(!int(r.dueAt,0,Number.MAX_SAFE_INTEGER)||!['delay','waiting','inserting'].includes(r.phase)))return null;
      seen.add(r.tabId);

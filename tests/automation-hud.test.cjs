@@ -21,7 +21,7 @@ async function suite(settings,hud,assert){
   eq(settings.runSettings({rolloverOffer:true}).rolloverOffer,true,'explicit handoff preference');
   eq(settings.runSettings({rolloverOffer:'true'}).rolloverOffer,false,'invalid preference rejected');
   eq(initial.max,30,'max default');eq(initial.delay,3,'delay default');eq(initial.waitMinutes,3,'wait default');
-  eq(Object.keys(settings.events).length,14,'event parity');
+  eq(Object.keys(settings.events).length,15,'event parity');
   eq(initial['desktop.iteration'],false,'iteration silent');
   eq(initial['sound.ALL_DONE'],true,'done sound');
   eq(initial['sound.WAITING'],false,'wait sound');
@@ -47,7 +47,7 @@ async function suite(settings,hud,assert){
   eq(hud.presentation({phase:'active'},false).canStart,false,'running start disabled');
   eq(hud.presentation({phase:'idle'},true).canStart,false,'legacy conflict');
   eq(hud.presentation({phase:'active'},true).canStop,true,'conflict still permits stop');
-  eq(hud.presentation({phase:'waiting',seconds:86400,source:'agent',count:2,max:30},false).detail,'Waiting for dependency — 24:00:00 (agent) — 2/30 sends','wait display');
+  eq(hud.presentation({phase:'waiting',seconds:86400,source:'agent',count:2,max:30},false).detail,'Waiting for dependency — 24:00:00 (agent) — 2/30 manual follow-ups','wait display');
   eq(hud.presentation({phase:'waiting',seconds:61,source:'default'},false).detail,'Waiting for dependency — 1:01 (default)','fallback display');
   eq(hud.presentation({phase:'waiting',seconds:-1},false).detail,'Waiting for dependency','invalid duration');
   eq(hud.presentation({phase:'stopped',reason:'QA_REQUIRED'},false).detail,'Automation stopped: QA required','terminal reason');

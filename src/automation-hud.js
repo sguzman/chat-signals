@@ -12,7 +12,7 @@
     delay:'Continuing after delay',
     waiting:'Waiting for dependency',
     inserting:'Preparing continuation',
-    sent:'Submission attempted — awaiting evidence',
+    ready:'Ready — review draft and send manually',
     stopped:'Automation stopped',
     conflict:'Legacy Auto-Continue HUD detected — disable it first',
     error:'Automation stopped — uncertain state'
@@ -65,7 +65,7 @@
   }
   function presentation(snapshot,blocked){
     const phase=Object.prototype.hasOwnProperty.call(phases,snapshot?.phase)?snapshot.phase:'unavailable';
-    const active=['acquiring','armed','active','settling','delay','waiting','inserting','sent'].includes(phase);
+    const active=['acquiring','armed','active','settling','delay','waiting','inserting','ready'].includes(phase);
     let detail=phases[blocked?'conflict':phase];
     if(!blocked&&phase==='armed'&&snapshot.newChat===true)detail=snapshot.newChatAssigned?'Armed — verifying first user turn':snapshot.newChatSubmitted?'Armed — waiting for first conversation assignment':'Armed — manually send the first message in this new chat';
     if(!blocked&&['delay','waiting'].includes(phase)&&Number.isSafeInteger(snapshot.seconds)&&snapshot.seconds>=0&&snapshot.seconds<=86400){
@@ -75,7 +75,7 @@
       if(phase==='waiting'&&['agent','default'].includes(snapshot.source))detail+=' ('+snapshot.source+')';
     }
     if(!blocked&&active&&Number.isSafeInteger(snapshot.count)&&Number.isSafeInteger(snapshot.max)&&snapshot.count>=0&&snapshot.max>=1&&snapshot.max<=100&&snapshot.count<=snapshot.max)
-      detail+=` — ${snapshot.count}/${snapshot.max} sends`;
+      detail+=` — ${snapshot.count}/${snapshot.max} manual follow-ups`;
     const reason=snapshot?.reason;
     if(!blocked&&phase==='stopped'&&Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
       detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
@@ -143,7 +143,7 @@
       if(status.textContent!==view.detail)status.textContent=view.detail;
       guidance.hidden=!view.guidance;if(guidance.textContent!==view.guidance)guidance.textContent=view.guidance;
       handoff.hidden=!(current.phase==='stopped'&&current.handoff===true&&!doc.getElementById(LEGACY));
-      handoff.textContent=handoff.hidden?'':'Use a bounded project checkpoint in a new chat in the same project. Keep this chat. Remaining automatic sends: '+current.remaining+'. No automatic submission or rearm.';
+      handoff.textContent=handoff.hidden?'':'Use a bounded project checkpoint in a new chat in the same project. Keep this chat. Remaining manual follow-ups: '+current.remaining+'. No automatic submission or rearm.';
       handoffPanel.hidden=handoff.hidden||typeof onPrepareCheckpoint!=='function';
       if(handoffPanel.hidden)clearCheckpoint();
       openDestination.disabled=current.navigationAttempted===true||typeof onOpenDestination!=='function';
@@ -152,7 +152,7 @@
       received.hidden=receivePanel.hidden||!current.review;received.value=received.hidden?'':current.review.text;
       copyReceived.hidden=received.hidden||typeof onReviewText!=='function';
       if(receivePanel.hidden)receiveInfo.textContent='';
-      else if(current.review)receiveInfo.textContent='Review only — '+current.review.remaining+' original automatic sends remaining. Copy manually. Nothing sent or armed.';
+      else if(current.review)receiveInfo.textContent='Review only — '+current.review.remaining+' original manual follow-ups remaining. Copy manually. Nothing sent or armed.';
       tools.hidden=!loaded||prefs.messageJump!==true||typeof onMessageJump!=='function'||Boolean(doc.querySelector('.sm-current-message-jump,.sm-next-message-jump'));
       up.disabled=down.disabled=busy||view.active;
       stickyCopy.hidden=!loaded||prefs.stickyCopy!==true||typeof onStickyCopy!=='function'||Boolean(doc.querySelector('.sm-sticky-copy-button'));
@@ -178,7 +178,7 @@
         if(!disposed)notice.textContent='Preference not saved — current tab only.';
       });
     }
-    for(const [key,labelText] of [['max','Max automatic sends'],['delay','Delay (seconds)'],['waitMinutes','Default wait (minutes)']]){
+    for(const [key,labelText] of [['max','Max manual follow-ups'],['delay','Delay (seconds)'],['waitMinutes','Default wait (minutes)']]){
       const label=add(panel,'label',labelText),input=add(label,'input');input.type='number';
       const [,min,max]=settings.numbers[key];input.min=String(min);input.max=String(max);input.step='1';
       inputs.set(key,input);

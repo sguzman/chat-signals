@@ -28,3 +28,7 @@ Keep the authoritative response emoji first (including unread vs viewed); append
 Existing v0.4.0 automation is not a manual-only release. Until M8.1–M8.4 are implemented and checked, use the separately verified manual workflow instead. Do not claim that draft preparation or local observation guarantees compliance with service terms. Retire duplicate HUDs only after manual acceptance. Automatic session rollover and full-transcript capture are outside this campaign; preserve user-triggered checkpoint review.
 
 Next action: implement M8.1 and M8.2 together, including regression updates, before offering any new installed candidate. 
+
+## M8.1 implementation checkpoint
+
+Native controller now transitions to Ready without granting a click decision. Runtime and bridge no longer accept or implement an automatic Send effect. Manual follow-up budget advances on a new observed epoch, not draft preparation. Ready state added to metadata, dashboard and HUD; settings and notification vocabulary include a ready alert. Source and selected fixture changes are staged together. Remaining work: optional read-only mode, robust draft-preserving fallback, complete test audit, title countdown, and CI/live QA. Do not install this intermediate candidate.

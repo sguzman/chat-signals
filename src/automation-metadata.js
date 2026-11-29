@@ -3,8 +3,8 @@
  'use strict';
  const VERSION=1,MAX_AGE=120000,MAX_WAIT=86400000;
  const INTERNAL='chat-signals-automation-state/v1';
- const PHASES=Object.freeze(['idle','acquiring','armed','active','settling','delay','waiting','inserting','sent','stopped']);
- const LIVE=Object.freeze(['armed','active','settling','delay','waiting','inserting','sent']);
+ const PHASES=Object.freeze(['idle','acquiring','armed','active','settling','delay','waiting','inserting','ready','stopped']);
+ const LIVE=Object.freeze(['armed','active','settling','delay','waiting','inserting','ready']);
  const REASONS=Object.freeze(['stopped','ALL_DONE','QA_REQUIRED','INPUT_REQUIRED','BLOCKED','CONTEXT_LIMIT',
    'budget','limit','failed','interrupted','invalid','disposed','lease-unavailable','lease-lost',
    'identity-changed','manual-interference','expired','composer-unsafe','send-uncertain']);

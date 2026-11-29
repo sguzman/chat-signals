@@ -267,7 +267,7 @@
   });
   // Separate automation notification ledger: fixed vocabulary, no page text.
   const AUTOMATION_LABELS=Object.freeze({
-    iteration:'Iteration completed',milestone:'Milestone reached',ALL_DONE:'Project completed',
+    iteration:'Iteration completed',ready:'Manual action ready',milestone:'Milestone reached',ALL_DONE:'Project completed',
     QA_REQUIRED:'QA required',INPUT_REQUIRED:'Human input required',BLOCKED:'Project blocked',
     WAITING:'Waiting for dependency',CONTEXT_LIMIT:'Context handoff required',
     interrupted:'Connection interrupted',failed:'Response failed',limit:'Conversation limit reached',

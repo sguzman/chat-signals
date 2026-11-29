@@ -4,7 +4,7 @@
  function create({doc,win,owner,modules,storage}){
    const {Observer,DOM,Controller,Core,Runtime,HUD,Settings,Alerts}=modules;
    const projection=Observer.create();
-   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,preparedEditor=null,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null,transportAttempt=null;
+   let runtime=null,hud=null,disposed=false,effect=false,latest=null,witness=null,mounting=false,metadataView={phase:'idle'},handoff=null,handoffTimer=null,handoffWitness=null,noticeProjection=null,noticeOptIn=false,navigation=null,transportAttempt=null;
    const initialURL=typeof win.location?.href==='string'?win.location.href:null;
    const landingURL=initialURL&&root.ChatSignalsColor&&!root.ChatSignalsColor.identity(initialURL)?initialURL:null;
    let review=null,reviewTimer=null,claimGeneration=0,attachmentRevision=0,newChat=null,newChatTimer=null,newChatProbe=null;
@@ -134,7 +134,7 @@
           assistant:observed.assistantToken,action:observed.actionToken}:null;
      }
      if(noticeOptIn&&noticeProjection&&latest){
-       if(latest.phase==='submitted'&&observed&&['armed','sent'].includes(metadataView.phase)&&
+       if(latest.phase==='submitted'&&observed&&['armed','ready'].includes(metadataView.phase)&&
          (!previous||previous.epoch!==latest.epoch)){
          noticeProjection.begin(latest,{armed:true,noticeToken:observed.noticeToken});
        }
@@ -307,12 +307,12 @@
    function composer(options){return DOM.composer(doc,options);}
    function insert(editor,text){
      if(text!=='continue'||!editor?.isConnected||!connected()||legacy())return false;
-     preparedEditor=null;
      const before=read();
      if(!before?.evidence.freshTerminal||before.stopVisible||before.notice)return false;
      effect=true;
      try{
-       editor.focus();
+       if(doc.activeElement&&doc.activeElement!==doc.body&&doc.activeElement!==doc.documentElement&&doc.activeElement!==editor)return false;
+       editor.focus({preventScroll:true});
        const after=read();
        if(!after||after.evidence.route!==before.evidence.route||after.evidence.document!==before.evidence.document||
           after.evidence.epoch!==before.evidence.epoch||after.evidence.assistant!==before.evidence.assistant||
@@ -320,17 +320,8 @@
        const c=composer({stopVisible:false,manualInterference:false,expectedEditor:editor});
        if(doc.activeElement!==editor||!c.sameEditor||!c.unique||!c.empty||!c.attachmentFree||c.legacyHUD)return false;
        if(doc.execCommand('insertText',false,text)!==true)return false;
-       preparedEditor=editor;return true;
+       return true;
      }finally{effect=false;}
-   }
-   function click(send){
-     if(!send?.isConnected||!connected()||legacy())return false;
-     const live=read();
-     if(!live?.evidence.freshTerminal||live.stopVisible||live.notice)return false;
-     const c=composer({stopVisible:false,manualInterference:false,expectedEditor:preparedEditor});
-     preparedEditor=null;
-     if(!c.sameEditor||c.send!==send||!c.unique||!c.exactText||!c.enabledSend||!c.attachmentFree||c.legacyHUD)return false;
-     effect=true;try{send.click();return true;}finally{effect=false;}
    }
    function gesture(e){
      if(!runtime||effect||!e.isTrusted)return;
@@ -370,8 +361,8 @@
      try{
        const store=Settings.createStore(storage);
        runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
-         blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,click,
-         legacy:()=>legacy()||!connected(),update:v=>{if(v.phase==='stopped')preparedEditor=null;metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,onLengthLimit:offerLength,
+         blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,
+         legacy:()=>legacy()||!connected(),update:v=>{metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,onLengthLimit:offerLength,
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);

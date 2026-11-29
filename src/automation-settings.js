@@ -5,6 +5,7 @@
   const numbers=Object.freeze({max:[30,1,100],delay:[3,1,60],waitMinutes:[3,1,60]});
   const events=Object.freeze({
     iteration:['Iteration completed',false,false],
+    ready:['Manual action ready',true,false],
     milestone:['Milestone reached',true,false],
     ALL_DONE:['Project completed',true,true],
     QA_REQUIRED:['QA required',true,true],

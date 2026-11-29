@@ -32,16 +32,17 @@
     function observe(e,now){
       if(!run)return snapshot();
       if(!e||e.route!==run.route||e.document!==run.document)return stop('identity-changed');
-      if(!Number.isSafeInteger(now)||now>=run.deadline)return stop(stage==='sent'?'send-uncertain':'expired');
+      if(!Number.isSafeInteger(now)||now>=run.deadline)return stop('expired');
       if(badPhases.has(e.phase))return stop('observer-'+e.phase);
       if(e.reason==='manual-cancel')return stop('stopped');
       if(!Number.isSafeInteger(e.revision)||e.revision<run.revision)return stop('stale-evidence');
       run.revision=e.revision;
-      if(stage==='armed'||stage==='sent'){
-        // An automatic click is merely intent; do not accept old completion.
+      if(stage==='armed'||stage==='ready'){
+        // Only a newly observed response epoch advances a manual follow-up.
         if(e.epoch===run.epoch)return snapshot();
         if(e.epoch!==run.epoch+1||e.historical!==false)return stop('epoch-changed');
         if(!activePhases.has(e.phase)&&e.phase!=='finished')return stop('unconfirmed-submission');
+        if(stage==='ready')run.count++;
         run.epoch=e.epoch;run.inFlight=false;run.sawActivity=e.seenActivity===true;
         stage='active';run.deadline=now+HOUR;
       }
@@ -84,16 +85,15 @@
     function confirm(e,blocks,composer,now){
       observe(e,now);
       if(!run||stage!=='inserting'||!pending)return Object.freeze({kind:'stop',reason:reason||'not-prepared'});
-      // The adapter must independently confirm same editor, exact inserted
-      // text, unique explicit enabled Send, no attachments or human gesture.
-      if(!composer||composer.sameEditor!==true||composer.exactText!==true||composer.enabledSend!==true){
+      // The adapter confirms only the unsent draft; no Send permission exists.
+      if(!composer||composer.sameEditor!==true||composer.exactText!==true){
         stop('composer-unsafe');return Object.freeze({kind:'stop',reason:'composer-unsafe'});
       }
       const check=core.authorizeSend({...run,inFlight:false},e,blocks,pending,{...composer,empty:true},now);
       if(check.kind!=='prepare'){stop(check.reason||'schedule-mismatch');return Object.freeze({kind:'stop',reason:reason});}
-      run.count=check.nextCount;run.baselineUser=run.user;run.priorAssistant=e.assistant;
-      run.user=null;run.sawActivity=false;run.deadline=now+45000;pending=null;stage='sent';
-      return Object.freeze({kind:'click',count:run.count});
+      run.baselineUser=run.user;run.priorAssistant=e.assistant;
+      run.user=null;run.sawActivity=false;run.inFlight=false;run.deadline=Number.MAX_SAFE_INTEGER;pending=null;stage='ready';
+      return Object.freeze({kind:'ready',count:run.count});
     }
     return Object.freeze({arm,observe,plan,prepare,confirm,stop,snapshot});
   }

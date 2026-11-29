@@ -20,7 +20,7 @@
      add(head,'span','state',model.states[r.phase]);
      if(r.fresh&&r.max>0){const p=add(li,'progress');p.max=r.max;p.value=r.count;p.setAttribute('aria-label','Automatic sends used');}
      const meta=add(li,'div','agent-meta');
-     add(meta,'span',null,r.fresh&&r.max>0?r.count+' / '+r.max+' sends':r.fresh?'Not running':'Stale report');
+     add(meta,'span',null,r.fresh&&r.max>0?r.count+' / '+r.max+' manual follow-ups':r.fresh?'Not running':'Stale report');
      const clock=add(meta,'span',null,model.countdown(r,Date.now())||(r.reason?model.reasons[r.reason]:''));
      if(r.dueAt!==null)clock.dataset.tab=String(r.tabId);
      const focus=add(li,'button','focus','Focus conversation');focus.type='button';

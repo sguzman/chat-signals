@@ -218,7 +218,10 @@ try{
  await a.page.bringToFront();
  await a.page.locator('#prompt-textarea').fill('synthetic start');
  await a.page.locator('[data-testid="send-button"]').click();
- await waitFor(a,async()=> (await a.page.evaluate(()=>window.syntheticSends.length))===2,'single automatic continue');
+ await waitFor(a,async()=> (await status(a)).startsWith('Ready'),'unsent draft ready');
+ assert.deepEqual(await a.page.evaluate(()=>window.syntheticSends),['synthetic start'],'no automatic submission');
+ assert.equal(await a.page.locator('#prompt-textarea').innerText(),'continue');
+ await a.page.locator('[data-testid="send-button"]').click();
  await waitFor(a,async()=> (await status(a)).includes('Project completed'),'terminal stop');
  await waitFor(a,async()=>Object.values(await slots()).some(x=>x.automation?.state.reason==='ALL_DONE'),'terminal registry report');
  const terminal=Object.values(await slots()).find(x=>x.automation?.state.reason==='ALL_DONE');
@@ -288,7 +291,7 @@ try{
  const pageCount=context.pages().length;
  await submitMarker(h);
  await waitFor(h,async()=> (await status(h)).includes('handoff available'),'manual offer visible');
- assert.ok((await hud(h)).some(n=>n.nodeName==='SMALL'&&label(n).includes('Remaining automatic sends: 30')));
+ assert.ok((await hud(h)).some(n=>n.nodeName==='SMALL'&&label(n).includes('Remaining manual follow-ups: 30')));
  assert.equal(context.pages().length,pageCount,'no automatic new tab');
  // Use CDP to locate the closed-shadow textarea; all interactions are
  // trusted browser input, no page-accessible production test hook.
@@ -380,7 +383,9 @@ try{
    await fresh.page.locator('#prompt-textarea').fill('synthetic first prompt');
    await fresh.page.locator('[data-testid="send-button"]').click();
    await waitFor(fresh,async()=>fresh.page.url()===assignedURL,'first conversation assigned');
-   await waitFor(fresh,async()=> (await fresh.page.evaluate(()=>window.syntheticSends.length))===2,'new chat continuation');
+   await waitFor(fresh,async()=> (await status(fresh)).startsWith('Ready'),'new chat unsent draft ready');
+   assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic first prompt'],'no automatic submission');
+   await fresh.page.locator('[data-testid="send-button"]').click();
    await waitFor(fresh,async()=> (await status(fresh)).includes('Project completed'),'new chat terminal');
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic first prompt','continue']);
    if(landingURL===dualMainRoute){const phases=await fresh.page.evaluate(()=>window.syntheticPreFooterPhase);assert.equal(phases.length,2);assert.ok(phases.every(p=>p&&p!=='finished'),'user Copy cannot finish either epoch before assistant footer');}

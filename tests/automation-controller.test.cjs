@@ -37,12 +37,13 @@ function suite(observer,controller,core,eq){
  check(c.prepare(done,blocks,composer,4019).kind,'wait','not due');
  check(c.prepare(done,blocks,composer,4020).kind,'prepare','prepare once');
  check(c.prepare(done,blocks,composer,4020).kind,'stop','no duplicate prepare');
- check(c.confirm(done,blocks,inserted,4021).kind,'click','confirmed insert');
+ check(c.confirm(done,blocks,inserted,4021).kind,'ready','confirmed unsent draft');
  check(c.confirm(done,blocks,inserted,4022).kind,'stop','no second click');
- check(c.snapshot().count,1,'budget consumed');
- check(c.observe(done,4023).phase,'sent','old completion ignored');
+ check(c.snapshot().count,0,'draft does not consume budget');
+ check(c.observe(done,4023).phase,'ready','old completion ignored');
  const next={...active,epoch:3,revision:4,user:'u3',assistant:'a3'};
  check(c.observe(next,4030).phase,'active','next response');
+ check(c.snapshot().count,1,'observed manual turn consumes budget');
  check(c.observe({...next,phase:'failed',revision:5},4031).phase,'stopped','error stops');
  check(c.arm(active,{},5000,true).phase,'active','adopt live generation');
  check(c.observe(done,5001).phase,'settling','adopt completion');
