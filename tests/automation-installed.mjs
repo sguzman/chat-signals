@@ -131,7 +131,7 @@ try{
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
  await context.route(/^https?:\/\//,r=>[route,newRoute,paramRoute,transientRoute,mismatchRoute,dualMainRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
  async function clickActiveComposerSend(page){
-   const activeForm=page.locator('form:visible').filter({has:page.locator('form:visible [contenteditable="true"]:visible')});
+   const activeForm=page.locator('form:visible').filter({has:page.locator('[contenteditable="true"]:visible')});
    assert.equal(await activeForm.count(),1,'exactly one visible active composer form');
    const send=activeForm.locator('[data-testid="send-button"]');
    assert.equal(await send.count(),1,'exactly one Send control in active composer');
