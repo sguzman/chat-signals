@@ -329,6 +329,7 @@
     const pad=n=>String(n).padStart(2,'0');
     return h?h+':'+pad(m)+':'+pad(s):m+':'+pad(s);
   }
+  let ownedTitle=null,ownedBase=null;
   function maintainTitle(){
     maintainFavicon();
     const r=tracker.snapshot();
@@ -351,13 +352,14 @@
       const formatted=rootCountdown(seconds);
       if(formatted)suffix='⏱ '+formatted+' · ';
     }
-    const base=strip(document.title).replace(/^(?:READY|⏱ \d+:\d{2}(?::\d{2})?) · /u,'');
+    const base=document.title===ownedTitle?ownedBase:strip(document.title);
     const desired=prefix+' '+suffix+base;
     if(document.title===desired)return;
     const now=performance.now();
     if(now-titleWriteWindow>=60000){titleWriteWindow=now;titleWriteCount=0;}
     if(titleWriteCount>=12)return; // fail quiet under pathological site churn
     titleWriteCount++;
+    ownedTitle=desired;ownedBase=base;
     document.title=desired;
   }
   function publish(automationSample=null){
