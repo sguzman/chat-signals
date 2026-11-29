@@ -130,6 +130,13 @@ try{
  context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,
    args:['--disable-extensions-except='+staged,'--load-extension='+staged,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND'],viewport:{width:1280,height:850}});
  await context.route(/^https?:\/\//,r=>[route,newRoute,paramRoute,transientRoute,mismatchRoute,dualMainRoute,newProject,shellRoute,qolRoute,handoffRoute,landing,...noticeRoutes].includes(r.request().url())?r.fulfill({status:200,contentType:'text/html',body:html}):r.abort());
+ async function clickActiveComposerSend(page){
+   const activeForm=page.locator('form:visible').filter({has:page.locator('form:visible [contenteditable="true"]:visible')});
+   assert.equal(await activeForm.count(),1,'exactly one visible active composer form');
+   const send=activeForm.locator('[data-testid="send-button"]');
+   assert.equal(await send.count(),1,'exactly one Send control in active composer');
+   await send.click();
+ }
  async function visit(target=route){
    const page=await context.newPage();await page.goto(target);
    await page.waitForSelector('#chat-signals-automation-hud');
@@ -217,11 +224,11 @@ try{
  await waitFor(b,async()=>Object.values(await slots()).some(x=>x.automation?.state.reason==='lease-unavailable'),'registry lease denial');
  await a.page.bringToFront();
  await a.page.locator('#prompt-textarea').fill('synthetic start');
- await a.page.locator('form [data-testid="send-button"]').click();
+ await clickActiveComposerSend(a.page);
  await waitFor(a,async()=> (await status(a)).startsWith('Ready'),'unsent draft ready');
  assert.deepEqual(await a.page.evaluate(()=>window.syntheticSends),['synthetic start'],'no automatic submission');
  assert.equal(await a.page.locator('#prompt-textarea').innerText(),'continue');
- await a.page.locator('form [data-testid="send-button"]').click();
+ await clickActiveComposerSend(a.page);
  await waitFor(a,async()=> (await status(a)).includes('Project completed'),'terminal stop');
  await waitFor(a,async()=>Object.values(await slots()).some(x=>x.automation?.state.reason==='ALL_DONE'),'terminal registry report');
  const terminal=Object.values(await slots()).find(x=>x.automation?.state.reason==='ALL_DONE');
@@ -267,7 +274,7 @@ try{
    await press(tab,'Start');
    await waitFor(tab,async()=> (await status(tab)).startsWith('Armed'),'handoff armed');
    await tab.page.locator('#prompt-textarea').fill('synthetic handoff request');
-   await tab.page.locator('form [data-testid="send-button"]').click();
+   await clickActiveComposerSend(tab.page);
    await waitFor(tab,async()=> (await status(tab)).includes('Context handoff required'),'context terminal');
  }
  await submitMarker(h);
@@ -364,7 +371,7 @@ try{
    await press(tab,'Start');
    await waitFor(tab,async()=> (await status(tab)).startsWith('Armed'),'length fixture armed');
    await tab.page.locator('#prompt-textarea').fill('synthetic length request');
-   await tab.page.locator('form [data-testid="send-button"]').click();
+   await clickActiveComposerSend(tab.page);
    await waitFor(tab,async()=> (await status(tab)).startsWith('Automation stopped'),'length fixture stopped');
    assert.equal((await status(tab)).includes('handoff available'),i===0,'strict vs ambiguous or mixed status');
    assert.deepEqual(await tab.page.evaluate(()=>window.syntheticSends),['synthetic length request'],'no length rollover send');
@@ -381,11 +388,11 @@ try{
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),[]);
    if(landingURL===paramRoute)await fresh.page.evaluate(()=>{window.syntheticRemount();history.replaceState({},'', '/?model=synthetic&view=qa');});
    await fresh.page.locator('#prompt-textarea').fill('synthetic first prompt');
-   await fresh.page.locator('form [data-testid="send-button"]').click();
+   await clickActiveComposerSend(fresh.page);
    await waitFor(fresh,async()=>fresh.page.url()===assignedURL,'first conversation assigned');
    await waitFor(fresh,async()=> (await status(fresh)).startsWith('Ready'),'new chat unsent draft ready');
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic first prompt'],'no automatic submission');
-   await fresh.page.locator('form [data-testid="send-button"]').click();
+   await clickActiveComposerSend(fresh.page);
    await waitFor(fresh,async()=> (await status(fresh)).includes('Project completed'),'new chat terminal');
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic first prompt','continue']);
    if(landingURL===dualMainRoute){const phases=await fresh.page.evaluate(()=>window.syntheticPreFooterPhase);assert.equal(phases.length,2);assert.ok(phases.every(p=>p&&p!=='finished'),'user Copy cannot finish either epoch before assistant footer');}
@@ -396,7 +403,7 @@ try{
  await press(mismatch,'Start');
  await waitFor(mismatch,async()=> (await status(mismatch)).includes('first message in this new chat'),'mismatch fixture armed');
  await mismatch.page.locator('#prompt-textarea').fill('synthetic first prompt');
- await mismatch.page.locator('form [data-testid="send-button"]').click();
+ await clickActiveComposerSend(mismatch.page);
  await waitFor(mismatch,async()=> (await status(mismatch)).includes('Assigned conversation scope did not match'),'different project scope rejected');
  await mismatch.page.waitForTimeout(6000);
  assert.deepEqual(await mismatch.page.evaluate(()=>window.syntheticSends),['synthetic first prompt']);
@@ -409,7 +416,7 @@ try{
    if(mode==='stop')await press(fresh,'Stop');
    else {await fresh.page.reload();await fresh.page.waitForSelector('#chat-signals-automation-hud');}
    await fresh.page.locator('#prompt-textarea').fill('synthetic canceled arm');
-   await fresh.page.locator('form [data-testid="send-button"]').click();
+   await clickActiveComposerSend(fresh.page);
    await waitFor(fresh,async()=>fresh.page.url()===newAssigned,'manual chat assignment');
    await fresh.page.waitForTimeout(6000);
    assert.deepEqual(await fresh.page.evaluate(()=>window.syntheticSends),['synthetic canceled arm'],mode+' cancels new chat automation');
