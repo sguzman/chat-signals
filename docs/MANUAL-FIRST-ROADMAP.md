@@ -38,3 +38,7 @@ Read-only preference checkpoint: optional draft preparation is enabled by defaul
 CI repair checkpoint: updated stale alert vocabulary and Ready metadata fixtures; scoped synthetic manual Send locators to forms after strict-mode duplicate failure. Added read-only lifecycle assertions. Browser selector repair remains subject to CI.
 
 Title countdown checkpoint: existing title writer now renders a route-scoped Ready or rounded ten-second countdown from native metadata, without adding a timer. Existing twelve-write budget retained. Syntax checked only; title cleanup, budget saturation and installed behavior require regression verification.
+
+## Candidate checkpoint
+
+Manual-only implementation, composer fallback and title ownership/write-budget safeguards passed all three CI workflows at `2b8759d`. Candidate version 0.5.0; exact-candidate CI and live spare-profile QA pending. Historical authenticated first-turn issue remains unverified. No signed release or production installation authorized.

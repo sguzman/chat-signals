@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Chat Signals",
-  "version": "0.4.0",
-  "description": "ChatGPT tab state, conversation identity and explicitly armed automation.",
+  "version": "0.5.0",
+  "description": "ChatGPT tab state, conversation identity and explicitly armed manual reminders.",
   "permissions": [
     "storage",
     "notifications"
