@@ -304,7 +304,12 @@
    }
    const legacy=()=>Boolean(doc.getElementById('chatgpt-auto-continue-v1'));
    const connected=()=>Boolean(doc.getElementById('chat-signals-automation-hud'));
-   function composer(options){return DOM.composer(doc,options);}
+   function composer(options){
+     const c=DOM.composer(doc,options);
+     if(!c)return c;
+     const active=doc.activeElement;
+     return {...c,focusSafe:!active||active===doc.body||active===doc.documentElement||active===c.editor};
+   }
    function insert(editor,text){
      if(text!=='continue'||!editor?.isConnected||!connected()||legacy())return false;
      const before=read();
