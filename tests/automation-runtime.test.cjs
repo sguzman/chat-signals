@@ -68,7 +68,7 @@ async function suite(runtime,controller,core,eq){
   for(const change of ['draft','attachment']){
     const f=fixture();f.r.start({});f.live();f.finish();f.advance(1000);
     if(change==='draft')f.edit('synthetic human draft');else f.attach();
-    f.advance(4000);check(f.r.snapshot().reason,'composer-unsafe',change+' prevents insertion');
+    f.advance(4000);check(f.r.snapshot().phase,'ready',change+' falls back to reminder-only');check(f.r.snapshot().count,0,'no manual turn charged');
     check(f.counts().inserts,0,'no overwrite');check(f.counts().clicks,0,'no click');
     check(f.draft(),change==='draft'?'synthetic human draft':'','draft preserved');
   }
