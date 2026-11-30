@@ -25,6 +25,8 @@
     'new-chat-route-changed':['New-chat landing changed','The page left the armed landing before a verified assignment. No automatic submission occurred.'],
     'new-chat-scope-mismatch':['Assigned conversation scope did not match','The assigned route is not in the original armed scope, or the startup transition was not verified. No automatic submission occurred.'],
     'new-chat-unsafe':['New chat could not be verified','Open an empty chat, arm it, and manually send the first prompt. No automatic submission occurred.'],
+    'new-chat-phase':['First response state could not be verified','The assigned chat did not expose a supported first-response phase. No automatic submission occurred.'],
+    'new-chat-first-user':['First message identity could not be verified','The observed first user turn did not match the submitted turn. No automatic submission occurred.'],
     'new-chat-timeout':['New chat assignment timed out','The assigned chat route was not observed. Check the conversation before starting again.'],
     'new-chat-evidence-timeout':['First reply ownership could not be verified','The chat route was assigned, but the first submission could not be tied to a recognized user turn. No automatic send.'],
     'new-chat-arm-expired':['New chat arming expired','Start again when ready to send the first prompt.'],

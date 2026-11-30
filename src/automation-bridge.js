@@ -99,11 +99,11 @@
      if(s.notice){firstTurnPending('notice');return;}
      if(s.evidence.historical){firstTurnPending('historical');return;}
      if(s.evidence.epoch!==1){firstTurnPending('epoch');return;}
-     if(!['submitted','generating','verifying','finished'].includes(s.evidence.phase)){cancelNewChat('new-chat-unsafe');return;}
+     if(!['submitted','generating','verifying','finished'].includes(s.evidence.phase)){cancelNewChat('new-chat-phase');return;}
      const main=owner.live()?.main;
      if(!s.evidence.user){firstTurnPending('user-identity');return;}
      const first=DOM.firstUser(main);
-     if(!first||first!==s.evidence.user){cancelNewChat('new-chat-unsafe');return;}
+     if(!first||first!==s.evidence.user){cancelNewChat('new-chat-first-user');return;}
      const prefs=newChat.prefs;
      if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
      if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
