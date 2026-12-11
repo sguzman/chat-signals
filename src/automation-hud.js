@@ -77,6 +77,7 @@
     const phase=Object.prototype.hasOwnProperty.call(phases,snapshot?.phase)?snapshot.phase:'unavailable';
     const active=['acquiring','armed','active','settling','delay','waiting','inserting','ready'].includes(phase);
     let detail=phases[blocked?'conflict':phase];
+    if(!blocked&&snapshot?.reminderOnly===true&&phase==='ready')detail='Ready — type continue and send manually';
     if(!blocked&&phase==='armed'&&snapshot.newChat===true)detail=snapshot.newChatReviewOnly?'Watching first reply — read-only; identity ambiguous':snapshot.newChatAssigned?'Armed — verifying first user turn':snapshot.newChatSubmitted?'Armed — waiting for first conversation assignment':'Armed — manually send the first message in this new chat';
     if(!blocked&&['delay','waiting'].includes(phase)&&Number.isSafeInteger(snapshot.seconds)&&snapshot.seconds>=0&&snapshot.seconds<=86400){
       const h=Math.floor(snapshot.seconds/3600),m=Math.floor(snapshot.seconds/60)%60,s=snapshot.seconds%60;
@@ -107,6 +108,7 @@
     if(!blocked&&((phase==='armed'&&snapshot.newChatAssigned===true)||(phase==='stopped'&&reason==='new-chat-evidence-timeout'))&&Object.prototype.hasOwnProperty.call(firstTurnChecks,snapshot.newChatCheck))
       detail+=' — '+firstTurnChecks[snapshot.newChatCheck];
     const guidance=phase==='stopped'&&!blocked?(advice?.[1]||(reason==='stopped'?'':'Inspect the latest response and draft before starting again. No automatic retry.')):'';
+    if(!blocked&&snapshot?.reminderOnly===true)detail+=' — Firefox reminder only';
     const intent=snapshot?.intentStatus;
     if(!blocked&&intent==='await-manual'&&!active)detail+=' — Saved intent; send a fresh manual turn for reminders, or Start';
     if(!blocked&&intent==='suspended')detail+=' — Saved intent belongs to another conversation';
