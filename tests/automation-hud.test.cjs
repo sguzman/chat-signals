@@ -111,15 +111,19 @@ test('persisted intent is advisory and remains explicitly clearable',()=>{
 test('compact HUD keeps current status and Stop available without changing runtime',async()=>{
  // A minimal shadow-DOM fixture: only extension-owned UI calls are modeled.
  class Node{
-   constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.hidden=false;this.disabled=false;this.textContent='';}
+   constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.hidden=false;this.disabled=false;this.textContent='';this.style={};this.capture=null;}
    append(...nodes){this.children.push(...nodes);}
    setAttribute(k,v){this.attrs[k]=v;}
    removeAttribute(k){delete this.attrs[k];}
    addEventListener(k,fn){this.events[k]=fn;}
    remove(){this.removed=true;}
    attachShadow(){return this.shadow=new Node('shadow');}
+   getBoundingClientRect(){return {left:parseFloat(this.style.left)||0,top:parseFloat(this.style.top)||0,width:330,height:220};}
+   setPointerCapture(id){this.capture=id;}
+   hasPointerCapture(id){return this.capture===id;}
+   releasePointerCapture(id){if(this.capture===id)this.capture=null;}
  }
- const body=new Node('body'),win={addEventListener(){},removeEventListener(){}};
+ const body=new Node('body'),listeners={},win={innerWidth:1000,innerHeight:700,addEventListener(k,fn){listeners[k]=fn;},removeEventListener(k,fn){if(listeners[k]===fn)delete listeners[k];}};
  const walk=(node,predicate)=>predicate(node)?node:node.children.map(x=>walk(x,predicate)).find(Boolean);
  const doc={body,defaultView:win,createElement:tag=>new Node(tag),getElementById:id=>walk(body,n=>n.id===id&&!n.removed)||null,querySelector:()=>null};
  let starts=0,stops=0,writes=0;
@@ -146,5 +150,24 @@ test('compact HUD keeps current status and Stop available without changing runti
  assert.equal(compact.attrs['aria-expanded'],'true');
  assert.equal(starts,0);assert.equal(writes,0,'layout is document-local');
  assert.equal(await hud.mount({document:doc,store}),null,'no duplicate HUD');
- instance.dispose();assert.equal(host.removed,true);
+ const move=button('↔'),reset=button('Reset HUD position');
+ const initial=host.style.left;assert.equal(initial,'658px');assert.equal(host.style.top,'384px');
+ const event=(extra={})=>({isTrusted:true,isPrimary:true,button:0,pointerId:1,clientX:700,clientY:400,preventDefault(){},...extra});
+ move.events.pointerdown(event({isTrusted:false}));assert.equal(move.capture,null);
+ move.events.pointerdown(event());assert.equal(move.capture,1);
+ move.events.pointermove(event({pointerId:2,clientX:10,clientY:10}));assert.equal(host.style.left,initial);
+ move.events.pointermove(event({clientX:-1000,clientY:-1000}));assert.equal(host.style.left,'8px');assert.equal(host.style.top,'8px');
+ move.events.pointermove(event({clientX:5000,clientY:5000}));assert.equal(host.style.left,'662px');assert.equal(host.style.top,'472px');
+ move.events.pointercancel(event());assert.equal(move.capture,null);
+ move.events.pointermove(event({clientX:1,clientY:1}));assert.equal(host.style.left,'662px');
+ reset.events.click({isTrusted:false});assert.equal(host.style.left,'662px');
+ reset.events.click({isTrusted:true});assert.equal(host.style.left,initial);
+ let prevented=0;const key=(key,extra={})=>({isTrusted:true,type:'keydown',key,composedPath:()=>[host],stopImmediatePropagation(){},preventDefault(){prevented++;},...extra});
+ shadow.activeElement=stop;listeners.keydown(key('ArrowLeft'));assert.equal(host.style.left,initial);assert.equal(prevented,0);
+ shadow.activeElement=move;listeners.keydown(key('ArrowLeft'));assert.equal(host.style.left,'642px');assert.equal(prevented,1);
+ listeners.keydown(key('ArrowUp',{shiftKey:true}));assert.equal(host.style.top,'336px');
+ listeners.keydown(key('Home'));assert.equal(host.style.left,initial);assert.equal(host.style.top,'384px');
+ win.innerWidth=400;win.innerHeight=300;listeners.resize();assert.equal(host.style.left,'58px');assert.equal(host.style.top,'8px');
+ assert.equal(starts,0);assert.equal(stops,1);assert.equal(writes,0,'movement cannot change run or storage');
+ instance.dispose();assert.equal(host.removed,true);assert.equal(listeners.resize,undefined);assert.equal(listeners.keydown,undefined);
 });
