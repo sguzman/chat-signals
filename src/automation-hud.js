@@ -21,7 +21,7 @@
   const recovery=Object.freeze({
     'new-chat-route':['Unsupported new-chat route','The current page is not a recognized regular or project new-chat landing. No automatic submission occurred.'],
     'new-chat-composer':['New-chat composer not ready','If a response is already present, do not resend it. Start from the assigned conversation when it is available. No automatic submission occurred.'],
-    'first-reply-review-complete':['First reply finished — review manually','The response completion was observed, but the user-message identity was ambiguous. No marker was acted on, draft prepared or intent saved.'],
+    'first-reply-review-complete':['First reply finished — review manually','The response completion was observed, but continuation ownership could not be verified. No marker was acted on, draft prepared or intent saved.'],
     'first-reply-review-timeout':['First reply observation expired','Completion was not independently verified within the observation deadline. Review the chat manually; no retry is scheduled.'],
     'first-reply-review-interrupted':['First reply observation ended','The response or conversation changed before completion could be verified. Nothing was prepared or sent.'],
     'new-chat-submit-unseen':['First Send gesture not recognized','A conversation appeared without a recognized manual Send gesture. No automatic submission occurred.'],
