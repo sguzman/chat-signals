@@ -117,28 +117,30 @@
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
     if(!win)return null;
-    let current={phase:'unavailable'},prefs=settings.normalize(),disposed=false,busy=false,loaded=false,writeChain=Promise.resolve();
+    let current={phase:'unavailable'},prefs=settings.normalize(),disposed=false,busy=false,loaded=false,writeChain=Promise.resolve(),collapsed=false;
     const host=doc.createElement('div');host.id=ID;
     const shadow=host.attachShadow({mode:'closed'});
     const style=doc.createElement('style');
-    style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);box-shadow:0 2px 12px #0003}header{display:flex;gap:6px;align-items:center}strong{flex:1}button,input,textarea{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:64px;margin:5px 0;padding:6px}#handoff-panel{margin-top:8px}';
+    style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);box-shadow:0 2px 12px #0003}header{display:flex;flex-wrap:wrap;gap:6px;align-items:center}strong{flex:1;min-width:75px}[hidden]{display:none!important}section[data-compact]{width:min(270px,85vw);padding:7px}button,input,textarea{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:64px;margin:5px 0;padding:6px}#handoff-panel{margin-top:8px}';
     shadow.append(style);
     const add=(parent,tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;};
     const section=add(shadow,'section'),header=add(section,'header');
     add(header,'strong','Chat Signals');
-    const start=add(header,'button','Start'),stop=add(header,'button','Stop'),toggle=add(header,'button','⚙');
-    for(const b of [start,stop,toggle])b.type='button';
+    const start=add(header,'button','Start'),stop=add(header,'button','Stop'),toggle=add(header,'button','⚙'),compact=add(header,'button','−');
+    for(const b of [start,stop,toggle,compact])b.type='button';
+    compact.setAttribute('aria-label','Collapse Chat Signals');compact.setAttribute('aria-expanded','true');compact.setAttribute('aria-controls','hud-details');
     toggle.setAttribute('aria-label','Automation settings');
     const status=add(section,'div');status.id='status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-    const tools=add(section,'div');tools.id='message-jump';tools.hidden=true;
+    const details=add(section,'div');details.id='hud-details';
+    const tools=add(details,'div');tools.id='message-jump';tools.hidden=true;
     const up=add(tools,'button','↑ Previous message'),down=add(tools,'button','↓ Next message');
     up.type=down.type='button';
-    const stickyCopy=add(section,'button','Copy visible block');stickyCopy.type='button';stickyCopy.hidden=true;
-    const textAttachment=add(section,'button','Attach clipboard as .txt');textAttachment.type='button';textAttachment.hidden=true;
-    const notice=add(section,'div');notice.id='notice';notice.setAttribute('role','status');
-    const guidance=add(section,'small');guidance.id='recovery-guidance';guidance.hidden=true;
-    const handoff=add(section,'small');handoff.hidden=true;
-    const handoffPanel=add(section,'div');handoffPanel.id='handoff-panel';handoffPanel.hidden=true;
+    const stickyCopy=add(details,'button','Copy visible block');stickyCopy.type='button';stickyCopy.hidden=true;
+    const textAttachment=add(details,'button','Attach clipboard as .txt');textAttachment.type='button';textAttachment.hidden=true;
+    const notice=add(details,'div');notice.id='notice';notice.setAttribute('role','status');
+    const guidance=add(details,'small');guidance.id='recovery-guidance';guidance.hidden=true;
+    const handoff=add(details,'small');handoff.hidden=true;
+    const handoffPanel=add(details,'div');handoffPanel.id='handoff-panel';handoffPanel.hidden=true;
     add(handoffPanel,'small','Paste a concise project checkpoint (up to 4096 characters). Only use context you intend to send.');
     const checkpoint=add(handoffPanel,'textarea');checkpoint.id='checkpoint-input';checkpoint.maxLength=4096;checkpoint.rows=3;
     checkpoint.setAttribute('aria-label','Project checkpoint');
@@ -149,17 +151,21 @@
     const openDestination=add(handoffPanel,'button','Open project / new chat');openDestination.type='button';openDestination.hidden=true;
     const handoffFeedback=add(handoffPanel,'small');handoffFeedback.setAttribute('role','status');
     function clearCheckpoint(){checkpoint.value='';preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;handoffFeedback.textContent='';}
-    const receivePanel=add(section,'div');receivePanel.hidden=true;
+    const receivePanel=add(details,'div');receivePanel.hidden=true;
     const receive=add(receivePanel,'button','Receive checkpoint');receive.type='button';
     const received=add(receivePanel,'textarea');received.id='received-checkpoint';received.readOnly=true;received.rows=4;received.hidden=true;
     const copyReceived=add(receivePanel,'button','Copy received prompt');copyReceived.type='button';copyReceived.hidden=true;
     const receiveInfo=add(receivePanel,'small');
-    const panel=add(section,'div');panel.id='settings';panel.hidden=true;
+    const panel=add(details,'div');panel.id='settings';panel.hidden=true;
     toggle.setAttribute('aria-expanded','false');
     const inputs=new Map();
     function render(){
       if(disposed)return;
       const view=presentation(current,Boolean(doc.getElementById(LEGACY)));
+      details.hidden=collapsed;toggle.hidden=collapsed;
+      if(collapsed)section.setAttribute('data-compact','');else section.removeAttribute('data-compact');
+      compact.textContent=collapsed?'+':'−';compact.setAttribute('aria-expanded',String(!collapsed));
+      compact.setAttribute('aria-label',collapsed?'Expand Chat Signals':'Collapse Chat Signals');
       if(status.textContent!==view.detail)status.textContent=view.detail;
       guidance.hidden=!view.guidance;if(guidance.textContent!==view.guidance)guidance.textContent=view.guidance;
       handoff.hidden=!(current.phase==='stopped'&&current.handoff===true&&!doc.getElementById(LEGACY));
@@ -253,7 +259,8 @@
       }
     }
     add(panel,'small','Settings apply to the next run. Stop conditions always apply.');
-    toggle.addEventListener('click',e=>{if(e.isTrusted){panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));render();}});
+    compact.addEventListener('click',e=>{if(!e.isTrusted||disposed)return;collapsed=!collapsed;render();});
+    toggle.addEventListener('click',e=>{if(e.isTrusted&&!collapsed){panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));render();}});
     start.addEventListener('click',async e=>{
       if(!e.isTrusted||disposed||start.disabled||doc.getElementById(LEGACY))return;
       busy=true;render();
