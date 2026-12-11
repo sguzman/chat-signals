@@ -99,3 +99,14 @@ test('reasoning footer is optional, strict, and bound to the pending draft',()=>
   for(const changed of [[marker('MEDIUM'),status],[marker('KEEP'),status],[status]])
     assert.equal(api.authorizeSend(ready,evidence,changed,pending,composer,4000).reason,'marker-changed');
 });
+
+test('only positively classified trailing attachments are neutral',()=>{
+ const p=text=>({kind:'candidate',text}), a={kind:'attachment'}, s=p('[[CONTINUE]]'), r=p('[[REASONING: HIGH]]'), m=p('[[MILESTONE]]');
+ assert.equal(api.parseReply([r,m,s,a,a]).reasoning,'HIGH');
+ assert.equal(api.parseReply([r,m,s,a]).milestone,true);
+ assert.equal(api.parseReply([p('[[ALL_DONE]]'),a]).status,'ALL_DONE');
+ assert.equal(api.parseReply([s,a,{kind:'plain'}]).kind,'stop');
+ assert.equal(api.parseReply([s,a,p('[[ALL_DONE]]')]).kind,'stop');
+ assert.equal(api.parseReply([a]).kind,'stop');
+ assert.equal(api.parseReply([r,a,s]).kind,'stop');
+});
