@@ -164,13 +164,18 @@
      if(!s.evidence.user){firstTurnPending('user-identity');return;}
      const first=DOM.firstUser(main);
      if(!first||first!==s.evidence.user){cancelNewChat('new-chat-first-user');return;}
+     // Do not persist a landing-page identity. Wait for the assigned
+     // route's registration within the existing first-turn deadline.
+     const registration=typeof owner.intentRegistration==='function'?owner.intentRegistration():'unavailable';
+     if(registration==='pending'){firstTurnPending('registration');return;}
      const prefs=newChat.prefs;
      if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
      if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
      newChat=null;
      // The first manual submission has already happened; arm against its
      // observed epoch-zero baseline only after acquiring the assigned lock.
-     runtime.start(prefs,{firstSubmission:true});
+     const started=runtime.start(prefs,{firstSubmission:true});
+     if(started&&registration==='registered')persistIntent('arm');
    }
    function provisionalRoute(url){
      // A trusted manual first Send may leave the original landing before
