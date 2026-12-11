@@ -151,7 +151,8 @@
    function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
    function show(){
      const offered=handoff?.snapshot()?.phase==='offered';
-     hud?.update({...metadataView,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&latest?.phase==='idle'&&latest.epoch===0&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
+     const selectedReasoning=metadataView.phase==='ready'&&['MEDIUM','HIGH'].includes(metadataView.reasoning)?DOM.reasoningSelection(doc):null;
+     hud?.update({...metadataView,selectedReasoning,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&latest?.phase==='idle'&&latest.epoch===0&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
    }
    function clearHandoff(reason='cancelled'){
      if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
