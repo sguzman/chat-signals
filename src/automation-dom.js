@@ -76,6 +76,37 @@
     const entries=nodes.map(node=>({node,id:directId(node,'user'),
       turn:node.closest('[data-turn-key]'),
       explicit:node.hasAttribute('data-message-id')||!!node.closest(USER_SHELL)}));
+    // A shell key and a message ID are different identifier namespaces.
+    // On one containment chain in one explicit turn, one of each may
+    // describe the same role. Verify both namespaces independently.
+    // The deepest role is also the role selected by the live tail walk;
+    // the bridge still requires exact equality with that live witness.
+    const wrapper=entries[0].turn;
+    if(wrapper&&entries.every(x=>x.turn===wrapper)&&entries.every(x=>entries.every(y=>
+      x===y||x.node.contains(y.node)||y.node.contains(x.node)))){
+      const raw=new Set(),shells=new Set();
+      let malformed=false;
+      for(const {node} of entries){
+        if(node.hasAttribute('data-message-id')){
+          const value=node.getAttribute('data-message-id');
+          if(!/^[A-Za-z0-9_-]{1,200}$/.test(value||''))malformed=true;
+          else raw.add(value);
+        }
+        const shell=node.closest(USER_SHELL);
+        if(shell){
+          const value=shell.getAttribute('data-content-search-unit-key');
+          if(!/^[A-Za-z0-9_.:-]{1,240}$/.test(value||'')||!value.endsWith(':user')||value.length<=5)malformed=true;
+          else shells.add(value);
+        }
+      }
+      if(!malformed&&raw.size===1&&shells.size===1){
+        const deepest=entries.find(x=>entries.every(y=>x===y||y.node.contains(x.node)));
+        const aliases=new Set(['user:'+ [...raw][0],'user:shell:'+ [...shells][0]]);
+        const weak='user:turn:'+wrapper.getAttribute('data-turn-key');
+        if(deepest&&aliases.has(deepest.id)&&entries.every(x=>aliases.has(x.id)||x.id===weak))
+          return result('unique',deepest.id);
+      }
+    }
     // A single logical turn can contain several nested role wrappers.
     // Only replace a weak turn-key fallback with an unambiguous explicit
     // descendant identity on a single containment chain in the SAME turn.
