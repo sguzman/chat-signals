@@ -6,7 +6,7 @@
  const PHASES=Object.freeze(['idle','acquiring','armed','active','settling','delay','waiting','inserting','ready','stopped']);
  const LIVE=Object.freeze(['armed','active','settling','delay','waiting','inserting','ready']);
  const REASONS=Object.freeze(['stopped','ALL_DONE','QA_REQUIRED','INPUT_REQUIRED','BLOCKED','CONTEXT_LIMIT',
-   'budget','limit','failed','interrupted','invalid','disposed','lease-unavailable','lease-lost',
+   'budget','limit','failed','interrupted','invalid','disposed','lease-unavailable','lease-lost','lease-api-error','lease-api-after-grant',
    'identity-changed','manual-interference','expired','composer-unsafe','send-uncertain']);
  const fields=Object.freeze(['v','scope','sequence','phase','count','max','dueAt','source','reason','lease']);
  const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
