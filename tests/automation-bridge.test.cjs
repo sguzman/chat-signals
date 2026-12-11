@@ -317,3 +317,30 @@ test('same-turn ambiguity observes only independently witnessed first completion
   }
  }finally{globalThis.ChatSignalsColor=oldColor;globalThis.ChatSignalsRolloverNavigation=oldNav;globalThis.ChatSignalsRolloverEvidence=oldEvidence;}
 });
+
+
+test('diagnostics are explicit, bounded, export stops recording and never expose route or arbitrary state',async()=>{
+ const old=globalThis.ChatSignalsColor;globalThis.ChatSignalsColor={identity:()=>null};
+ try{
+   let handlers,metadata=[],view;
+   const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
+   const win={location:{href:'https://chatgpt.com/'},navigator:{locks:{}},addEventListener(){},removeEventListener(){}};
+   const bridge=api.create({doc,win,storage:{},owner:{live:()=>null,metadata:v=>metadata.push(v),intentStatus:()=> 'disarmed'},
+     modules:{Observer:observer,DOM:{},Controller:{create:()=>({})},Core:{},Runtime:{create:()=>({wake(){},stop(){},dispose(){}})},Settings:{createStore:()=>({})},HUD:{mount:async x=>{handlers=x;return {update:v=>view=v,dispose(){}}}}}});
+   await bridge.mount();
+   assert.equal(handlers.onExportDiagnostics(),null,'no capture before consent');
+   assert.equal(handlers.onBeginDiagnostics(),true);
+   for(let i=0;i<150;i++)bridge.publish({route:'private-route',document:'private-document',ready:true,state:{phase:i%2?'generating':'submitted',reason:'private-reason',epoch:1,changed:i,confidence:'observed'}});
+   const raw=handlers.onExportDiagnostics(),r=JSON.parse(raw);
+   assert.equal(r.schema,'chat-signals-first-turn-diagnostics/v1');
+   assert.equal(r.events.length,96);assert.ok(r.dropped>0);
+   assert.equal(r.events[0].sequence,1,'first event preserved');
+   assert.ok(r.events.at(-1).sequence>96,'last event preserved');
+   assert.ok(!raw.includes('private-'),'no raw state or route');
+   bridge.publish({route:'different-private-route',document:'private-document',ready:true,state:{phase:'finished',reason:'private-reason',epoch:1,changed:151,confidence:'inferred'}});
+   assert.equal(handlers.onExportDiagnostics(),raw,'export stops recording');
+   assert.equal(handlers.onBeginDiagnostics(),true);
+   assert.equal(JSON.parse(handlers.onExportDiagnostics()).events.length,1,'explicit restart discards old report');
+   bridge.dispose();assert.equal(handlers.onExportDiagnostics(),null);
+ }finally{globalThis.ChatSignalsColor=old;}
+});
