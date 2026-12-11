@@ -61,12 +61,21 @@
       if(chrome.runtime.lastError)reject(Error('intent-write-failed'));else resolve();
     }));
   }
+  async function readIntentSlots(){
+    if(!area)throw Error('intent-unavailable');
+    return new Promise((resolve,reject)=>area.get(KEY,data=>{
+      if(chrome.runtime.lastError){reject(Error('intent-registration-unavailable'));return;}
+      const slots=data?.[KEY];
+      if(!slots||typeof slots!=='object'||Array.isArray(slots)){reject(Error('intent-registration-unavailable'));return;}
+      resolve(slots);
+    }));
+  }
   async function intentRequest(tabId,request){
     const {type,...payload}=request;
     const route=await liveRoute(tabId),identity=route&&colors.identity('https://chatgpt.com'+route);
     const liveKey=identity?colors.hash(identity.key):null;
-    const slots=await get(),slot=slots[String(tabId)];
-    if(!slot||slot.key!==liveKey||slot.key!==payload.key||
+    const slots=await readIntentSlots(),slot=slots[String(tabId)];
+    if(!Number.isSafeInteger(payload.scope)||payload.scope<1||!slot||slot.key!==liveKey||slot.key!==payload.key||
        slot.documentToken!==payload.documentToken||slot.automationScope!==payload.scope)return {ok:false};
     const ledger=await readIntents(),id=String(tabId);
     if(payload.action==='read'){
@@ -364,8 +373,8 @@
   // Include stale registered reports because freshness is not proof of inactivity.
   async function pauseRegistered(){
     const slots=await get(),rows=automationRegistry.list(slots,Date.now(),automationMetadata);
-    let intentCleared=true;
-    if(intentPolicy)try{await writeIntents({});}catch{intentCleared=false;}
+    let intentCleared=false;
+    if(intentPolicy)try{await writeIntents({});intentCleared=true;}catch{/* failure must be visible */}
     let confirmed=0,unconfirmed=0,changed=0;
     for(let i=0;i<rows.length;i+=8){
       await Promise.all(rows.slice(i,i+8).map(async row=>{
