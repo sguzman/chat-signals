@@ -31,8 +31,8 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | A02 | Reasoning footer and recommendation parity; attachment marker regression | Advisory/attachment automated gates passed; selector actuation deferred, live QA pending |
 | A03 | Persistent armed intent with safe pause/resume | Implemented; automated gates passed; reminder-only restore, live QA at A06 |
 | A04 | HUD usability parity | Focused live retest passed (title drag, compact, dismiss/restore) |
-| A05 | First-turn detection and diagnostics regression | Alias remediation and diagnostics passed exact CI; Q02 live retest pending |
-| A06 | Exact candidate checks and batched authenticated spare-profile QA | 15c0f24 frozen for Q02-only retest; Q11/Q12 passed |
+| A05 | First-turn detection and diagnostics regression | Q02 failed within one turn; mixed identity namespace and lock persistence fixes awaiting CI |
+| A06 | Exact candidate checks and batched authenticated spare-profile QA | 15c0f24 rejected on Q02; Q11/Q12 passed; new candidate pending CI |
 | A07 | Reproducible packaging and signed-install candidate; signing requires user action if needed | Pending |
 | B01 | Provider contract and isolated ChatGPT adapter, unchanged semantics | Pending |
 | B02 | Gemini identity and route scoping | Pending |
@@ -169,3 +169,11 @@ At fdc0da8/8ffe717/dfebb5f/ab3e186/f7fc5f3, generalized only the prior fallback 
 ### A06 third candidate frozen
 
 Exact 15c0f24756a8b2894a9aa00e7e48f6bc74163962 passed Node checks 48824255085, manifest 48824255112, browser and installed-extension 48824255115 (job 150121060432), including artifact packaging/upload. Verified artifact metadata 16543639202, chat-signals-0.5.0-qa-15c0f24756a8, 93309 bytes, matching head, not expired; archive bytes not independently inspected. Frozen for Q02-only live retest. The exact live ambiguity cause remains unknown. If failure persists, use the new fixed diagnostic subtype to narrow investigation, not speculative relaxation. Q11/Q12 remain accepted from the previous focused live test. No production changes or acceptance claims beyond evidence. Documentation-only checkpoint.
+
+### A06 third live retest — same-turn conflict and lock denial
+
+Q02 failed again at the same-turn identity conflict subtype on 15c0f24. The manual submission and assignment gates were traversed. A later attempt reported a conversation lock denial and saved intent. Q11/Q12 remain accepted; other live rows are unverified. Do not repeat the rejected candidate or request raw DOM, private messages, screenshots or IDs. Exact live cause remains unknown.
+
+At 3f2b0f1 and c1ea105, handle a narrowly scoped mixed-namespace case: one raw message ID and one role-qualified shell key on a single containment chain within the same explicit turn, with valid aliases and the deepest role matching the live witness. Validate each namespace separately; reject malformed IDs and multiple explicit IDs within either namespace rather than allowing shell precedence to conceal a conflict. Distinct branches and separate turns still fail closed for conflicting identities. This is a synthetic hypothesis about the reported same-turn conflict, not a verified live explanation. Browser fixtures at 09a7ddc, 72b2c2b and 19a2f98 cover the mixed chain, counterexamples and complete startup.
+
+Lock audit found a separate concrete defect: the bridge persisted intent immediately after runtime.start returned true, which only meant a lock request was initiated. At e869c96/0c4068f, persist only via the confirmed-arm callback after exclusive acquisition, route/evidence checks and successful controller arming. The bridge guards callbacks against cancellation, pause, route changes and disposal. No lock stealing, automatic retries or change to ownership scope. Existing saved intent is not proof of ownership; this fix does not establish who held the user's denied lock. Runtime and bridge isolated harness passed 472 assertions before the final DOM hardening; runtime test c1fb52d and updated bridge tests verified by readback. Installed browser fixture de84c99 asserts denied tabs do not persist intent while the owner does. Full CI pending. No private content published, no production installation, no new permission or automatic submission. Next: exact CI; freeze replacement only after all gates pass; Q02-only retest with same diagnostic if still failing.
