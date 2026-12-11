@@ -10,15 +10,19 @@ async function suite(runtime,controller,core,eq){
     let now=0,id=0,jobs=new Map(),clicks=0,inserts=0,releases=0,legacy=false,enabled=true,attachmentFree=true,notice=false,noticeKind=null,editor={},send={},draft='',view;
     let state={route,document,epoch:1,revision:1,phase:'finished',reason:'restored-finished-unverified',historical:true,freshTerminal:false,seenActivity:false,user:'u1',assistant:'a1',afterUser:true,confidence:'inferred'};
     let marker=opts.marker||'[[CONTINUE]]';
-    const emitted=[],offers=[],lengthOffers=[];
+    const emitted=[],offers=[],lengthOffers=[],leaseEvents=[];
     const c=controller.create(core);
     let lockCallback=null;
     const locks={request(key,options,fn){
       check(key,leaseKey,'same lock namespace');check(options.ifAvailable,true,'nonblocking lock');
       if(opts.defer){lockCallback=fn;return new Promise(()=>{});}
-      return Promise.resolve(fn(opts.denied?null:{})).then(()=>{releases++;});
+      if(opts.rejectBefore)return Promise.reject(Error('synthetic failure'));
+      const result=fn(opts.denied?null:{});
+      if(opts.rejectAfter)return Promise.reject(Error('Permission denied to access property "then"'));
+      if(opts.requireWindowPromise&&!(result instanceof opts.holdPromise))return Promise.reject(Error('Permission denied to access property "then"'));
+      return Promise.resolve(result).then(()=>{releases++;});
     }};
-    const r=runtime.create({controller:c,locks,read:()=>({evidence:state,body:{},stopVisible:state.phase==='generating',notice,noticeKind,leaseKey}),
+    const r=runtime.create({controller:c,locks,holdPromise:opts.holdPromise||Promise,leaseEvent:v=>leaseEvents.push(v),read:()=>({evidence:state,body:{},stopVisible:state.phase==='generating',notice,noticeKind,leaseKey}),
       blocks:()=>[...(opts.milestone?[{kind:'candidate',text:'[[MILESTONE]]'}]:[]),{kind:'candidate',text:marker}],composer:({expectedEditor})=>({unique:true,empty:draft==='',attachmentFree,manualInterference:false,stopVisible:false,legacyHUD:legacy,
         editor,send,sameEditor:expectedEditor===editor,exactText:draft==='continue',enabledSend:enabled&&draft==='continue'}),
       insert:(e,t)=>{inserts++;draft=opts.insertThrows?'cont':t;if(opts.insertThrows)throw Error('synthetic');return !opts.insertFails},click:()=>{clicks++;if(opts.clickFails)throw Error('synthetic');return !opts.clickReturnsFalse;},
@@ -36,7 +40,7 @@ async function suite(runtime,controller,core,eq){
     function live(){state={...state,epoch:2,revision:2,phase:'generating',historical:false,seenActivity:true,reason:'stop-visible',confidence:'observed',user:'u2',assistant:'a2'};r.wake();advance(now);}
     function nextManual(){draft='';state={...state,epoch:3,revision:4,user:'u3',assistant:'a3',phase:'generating',freshTerminal:false,confidence:'observed',reason:'stop-visible'};r.manual();r.wake();advance(now);}
     function finish(){state={...state,revision:3,phase:'finished',freshTerminal:true,reason:'fresh-assistant-terminal-action',confidence:'inferred'};r.wake();advance(now);}
-    return {r,advance,live,finish,nextManual,emitted,offers,lengthOffers,baseline:()=>({leaseKey,evidence:{...state}}),limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
+    return {r,advance,live,finish,nextManual,emitted,offers,lengthOffers,leaseEvents,baseline:()=>({leaseKey,evidence:{...state}}),limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
       draft:()=>draft,edit:value=>{draft=value},attach:()=>{attachmentFree=false},disableSend:()=>{enabled=false},legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
       lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}},setEvidence:patch=>{state={...state,...patch}}};
   }
@@ -149,6 +153,22 @@ async function suite(runtime,controller,core,eq){
     check(f.counts().inserts,fault==='none'?1:0,'no draft on changed proof');
     if(fault==='none'){proof=false;f.live();check(f.r.snapshot().phase,'active','first proof retired after Ready');}
     f.r.stop();check(f.counts().clicks,0,'no submit');
+  }
+  // Distinguish actual contention (null lock) from a rejected request,
+  // including the Firefox privileged-Promise rejection after grant.
+  class WindowPromise extends Promise {}
+  const native=fixture({holdPromise:WindowPromise,requireWindowPromise:true});
+  native.r.start({});await Promise.resolve();
+  check(native.r.snapshot().phase,'armed','native lifetime Promise retains lease');
+  native.live();native.finish();native.advance(4250);
+  check(native.r.snapshot().phase,'ready','native Promise reaches Ready');native.r.stop();
+  for(const [fault,reason,stage] of [['rejectBefore','lease-api-error','rejected-before-grant'],['rejectAfter','lease-api-after-grant','rejected-after-grant']]){
+    const f=fixture({[fault]:true});f.r.start({});
+    await Promise.resolve();await Promise.resolve();
+    check(f.r.snapshot().reason,reason,'API failure is not contention');
+    check(f.leaseEvents.at(-1).stage,stage,'failure stage');
+    check(f.leaseEvents.at(-1).category,fault==='rejectAfter'?'promise-permission':'other','finite failure category');
+    check(f.counts().jobs,0,'no stale timer');check(f.counts().inserts,0,'no draft after failed lock');
   }
   return n;
 }
