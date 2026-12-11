@@ -278,6 +278,22 @@
       sameEditor:editor===expectedEditor,exactText:safe&&value==='continue'&&editor.childElementCount<=1,
       enabledSend,editor,send});
   }
-  root.ChatSignalsAutomationDOM=Object.freeze({pair,firstUser,classifyBlocks,composer,mainScope});
+  // Read only the already identified composer's native reasoning setting.
+  // This is advisory, not a permission to interact with the site.
+  function reasoningSelection(doc){
+    if(!doc)return null;
+    const main=mainScope(doc);
+    if(!main)return null;
+    const editors=[...doc.querySelectorAll(EDITOR)].filter(e=>visible(e)&&e.isContentEditable&&e.closest('form'));
+    const editor=one(editors);
+    if(!editor||editor.closest('main')!==main)return null;
+    const form=editor.closest('form');
+    const controls=[...form.querySelectorAll('button[data-composer-navigation-target="reasoning"][data-selected-reasoning-effort][aria-haspopup="menu"]')].filter(visible);
+    const control=one(controls);
+    if(!control||control.disabled||control.getAttribute('aria-disabled')==='true')return null;
+    const selected=control.getAttribute('data-selected-reasoning-effort');
+    return selected==='medium'?'MEDIUM':selected==='high'?'HIGH':null;
+  }
+  root.ChatSignalsAutomationDOM=Object.freeze({pair,firstUser,classifyBlocks,composer,mainScope,reasoningSelection});
   if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationDOM;
 })(globalThis);
