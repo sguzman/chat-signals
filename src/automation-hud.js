@@ -121,15 +121,15 @@
     const host=doc.createElement('div');host.id=ID;
     const shadow=host.attachShadow({mode:'closed'});
     const style=doc.createElement('style');
-    style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);max-height:calc(100vh - 16px);display:flex;flex-direction:column;box-shadow:0 2px 12px #0003}header{display:flex;flex-wrap:wrap;gap:6px;align-items:center}strong{flex:1;min-width:75px}#hud-move{cursor:grab;touch-action:none;user-select:none}#hud-move:active{cursor:grabbing}#hud-details{min-height:0;overflow:auto}header,#status{flex-shrink:0}[hidden]{display:none!important}section[data-compact]{width:min(270px,85vw);padding:7px}button,input,textarea{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:64px;margin:5px 0;padding:6px}#handoff-panel{margin-top:8px}';
+    style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);max-height:calc(100vh - 16px);display:flex;flex-direction:column;box-shadow:0 2px 12px #0003}header{display:flex;flex-wrap:wrap;gap:6px;align-items:center}strong{flex:1;min-width:75px;cursor:grab;touch-action:none;user-select:none}strong:active,#hud-move:active{cursor:grabbing}#hud-move{cursor:grab;touch-action:none;user-select:none}#hud-restore{font-weight:600;padding:8px 12px;box-shadow:0 2px 12px #0004}#hud-details{min-height:0;overflow:auto}header,#status{flex-shrink:0}[hidden]{display:none!important}section[data-compact]{width:min(330px,85vw);padding:6px}section[data-compact] header{gap:4px}section[data-compact] strong{min-width:0;white-space:nowrap}section[data-compact] button{padding:3px 5px}section[data-compact] #status{margin-top:3px}button,input,textarea{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:64px;margin:5px 0;padding:6px}#handoff-panel{margin-top:8px}';
     shadow.append(style);
     const add=(parent,tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;};
     const section=add(shadow,'section'),header=add(section,'header');section.id='hud-panel';
-    add(header,'strong','Chat Signals');
+    const title=add(header,'strong','Chat Signals');title.title='Drag to move Chat Signals';
     const start=add(header,'button','Start'),stop=add(header,'button','Stop'),toggle=add(header,'button','⚙'),compact=add(header,'button','−'),move=add(header,'button','↔'),dismiss=add(header,'button','×');
     for(const b of [start,stop,toggle,compact,move,dismiss])b.type='button';
     dismiss.setAttribute('aria-label','Dismiss Chat Signals');dismiss.title='Hide idle HUD; restore with Chat Signals button';
-    const restore=add(shadow,'button','Chat Signals');restore.type='button';restore.hidden=true;restore.setAttribute('aria-label','Restore Chat Signals');restore.setAttribute('aria-controls','hud-panel');
+    const restore=add(shadow,'button','Restore HUD');restore.id='hud-restore';restore.type='button';restore.hidden=true;restore.setAttribute('aria-label','Restore Chat Signals');restore.setAttribute('aria-controls','hud-panel');
     move.id='hud-move';move.setAttribute('aria-label','Move Chat Signals; arrow keys move, Home resets');move.title='Drag to move; arrow keys move; Home resets';
     compact.setAttribute('aria-label','Collapse Chat Signals');compact.setAttribute('aria-expanded','true');compact.setAttribute('aria-controls','hud-details');
     toggle.setAttribute('aria-label','Automation settings');
@@ -182,34 +182,38 @@
     function fitPosition(){
       if(disposed)return;
       const r=host.getBoundingClientRect();
+      // A dismissed panel always has a predictable, visible restore anchor.
+      if(dismissed){place(win.innerWidth-r.width-12,win.innerHeight-r.height-24,false);return;}
       place(position?.x??win.innerWidth-r.width-12,position?.y??win.innerHeight-r.height-96,position!==null);
     }
     // Local UI changes (including an expanded checkpoint preview) may
     // change height without a runtime publication or window resize.
     function feedback(element,message){element.textContent=message;fitPosition();}
     function endDrag(){
-      const id=drag?.id;drag=null;
-      if(id!==undefined)try{if(move.hasPointerCapture(id))move.releasePointerCapture(id);}catch{/* capture already lost */}
+      const previous=drag;drag=null;
+      if(previous)try{if(previous.handle.hasPointerCapture(previous.id))previous.handle.releasePointerCapture(previous.id);}catch{/* capture already lost */}
     }
     function resetLayout(){endDrag();position=null;fitPosition();}
-    move.addEventListener('pointerdown',e=>{
+    for(const handle of [title,move]){
+    handle.addEventListener('pointerdown',e=>{
       if(!e.isTrusted||disposed||e.button!==0||e.isPrimary!==true||drag||!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return;
-      try{move.setPointerCapture(e.pointerId);}catch{return;}
+      try{handle.setPointerCapture(e.pointerId);}catch{return;}
       const r=host.getBoundingClientRect();
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top};
+      drag={handle,id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top};
       e.preventDefault();
     });
-    move.addEventListener('pointermove',e=>{
-      if(!e.isTrusted||disposed||!drag||e.pointerId!==drag.id)return;
+    handle.addEventListener('pointermove',e=>{
+      if(!e.isTrusted||disposed||!drag||drag.handle!==handle||e.pointerId!==drag.id)return;
       place(drag.left+e.clientX-drag.x,drag.top+e.clientY-drag.y);
     });
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])move.addEventListener(type,e=>{
-      if(e.isTrusted&&drag?.id===e.pointerId)endDrag();
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,e=>{
+      if(e.isTrusted&&drag?.handle===handle&&drag.id===e.pointerId)endDrag();
     });
+    }
     resetPosition.addEventListener('click',e=>{if(e.isTrusted&&!disposed)resetLayout();});
     function canDismiss(view){return !busy&&!view.active&&!view.canStop&&['idle','stopped'].includes(current.phase);}
     dismiss.addEventListener('click',e=>{
-      if(!e.isTrusted||disposed||dismiss.disabled||!canDismiss(presentation(current,Boolean(doc.getElementById(LEGACY)))))return;
+      if(!e.isTrusted||disposed||dismiss.hidden||dismiss.disabled||!canDismiss(presentation(current,Boolean(doc.getElementById(LEGACY)))))return;
       endDrag();dismissed=true;render();restore.focus();
     });
     restore.addEventListener('click',e=>{
@@ -224,7 +228,7 @@
       const allowed=canDismiss(view);
       if(!allowed)dismissed=false;
       section.hidden=dismissed;restore.hidden=!dismissed;dismiss.disabled=!allowed;
-      details.hidden=collapsed;toggle.hidden=collapsed;
+      details.hidden=collapsed;toggle.hidden=collapsed;dismiss.hidden=collapsed;
       if(collapsed)section.setAttribute('data-compact','');else section.removeAttribute('data-compact');
       compact.textContent=collapsed?'+':'−';compact.setAttribute('aria-expanded',String(!collapsed));
       compact.setAttribute('aria-label',collapsed?'Expand Chat Signals':'Collapse Chat Signals');
