@@ -22,7 +22,7 @@ async function suite(runtime,controller,core,eq){
       if(opts.requireWindowPromise&&!(result instanceof opts.holdPromise))return Promise.reject(Error('Permission denied to access property "then"'));
       return Promise.resolve(result).then(()=>{releases++;});
     }};
-    const r=runtime.create({controller:c,locks,holdPromise:opts.holdPromise||Promise,leaseEvent:v=>leaseEvents.push(v),read:()=>({evidence:state,body:{},stopVisible:state.phase==='generating',notice,noticeKind,leaseKey}),
+    const r=runtime.create({controller:c,locks,holdPromise:opts.holdPromise||Promise,reminderOnly:opts.reminderOnly===true,leaseEvent:v=>leaseEvents.push(v),read:()=>({evidence:state,body:{},stopVisible:state.phase==='generating',notice,noticeKind,leaseKey}),
       blocks:()=>[...(opts.milestone?[{kind:'candidate',text:'[[MILESTONE]]'}]:[]),{kind:'candidate',text:marker}],composer:({expectedEditor})=>({unique:true,empty:draft==='',attachmentFree,manualInterference:false,stopVisible:false,legacyHUD:legacy,
         editor,send,sameEditor:expectedEditor===editor,exactText:draft==='continue',enabledSend:enabled&&draft==='continue'}),
       insert:(e,t)=>{inserts++;draft=opts.insertThrows?'cont':t;if(opts.insertThrows)throw Error('synthetic');return !opts.insertFails},click:()=>{clicks++;if(opts.clickFails)throw Error('synthetic');return !opts.clickReturnsFalse;},
@@ -170,6 +170,13 @@ async function suite(runtime,controller,core,eq){
     check(f.leaseEvents.at(-1).category,fault==='rejectAfter'?'promise-permission':'other','finite failure category');
     check(f.counts().jobs,0,'no stale timer');check(f.counts().inserts,0,'no draft after failed lock');
   }
+  const reminder=fixture({reminderOnly:true,milestone:true});
+  reminder.r.start({prepareDraft:true,rolloverOffer:true});reminder.live();reminder.finish();reminder.advance(4250);
+  check(reminder.r.snapshot().phase,'ready','Firefox reminder reaches ready');
+  check(reminder.counts().inserts,0,'extension-private lease cannot insert even if preference enabled');
+  check(reminder.counts().clicks,0,'no send');reminder.r.stop();
+  const limitReminder=fixture({reminderOnly:true});limitReminder.r.start({rolloverOffer:true});
+  limitReminder.live();limitReminder.limit();check(limitReminder.lengthOffers.length,0,'no automatic handoff offer from reminder lease');
   return n;
 }
 test('runtime lease, timer and effect sequencing',async()=>{assert.ok(await suite(runtime,controller,core,assert.equal)>=40);});
