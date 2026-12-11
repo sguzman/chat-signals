@@ -56,6 +56,29 @@ try{
  eq(structuralReport.structure.roles[1].matchesWitness,true,'live witness matches inner role');
  eq(/private-canary|synthetic-u/.test(JSON.stringify(structuralReport)),false,'no raw identifiers or arbitrary text');
  eq(dom.firstUserEvidence(main,()=>{throw Error('synthetic callback');}).kind,'ambiguous','diagnostic failure isolated');
+ // Synthetic role-only landmark and independent shell in the same turn.
+ // No actual page markup, IDs or conversation content are retained.
+ for(const variant of ['valid','no-witness','wrong-witness','raw-landmark','raw-shell','extra-role','separate-turn','reverse','hidden-landmark','mixed-landmark']){
+   owner=setup();
+   const turn=main.querySelector('[data-turn-key="u"]');
+   turn.innerHTML='<aside data-conversation-role="user">Example</aside><div><div data-content-search-unit-key="fixture-shell:user">Example</div></div>';
+   const weak=turn.querySelector('aside'),strong=turn.querySelector('[data-content-search-unit-key]');
+   if(variant==='raw-landmark')weak.setAttribute('data-message-id','fixture-conflict');
+   if(variant==='raw-shell')strong.setAttribute('data-message-id','fixture-conflict');
+   if(variant==='extra-role')turn.insertAdjacentHTML('beforeend','<div data-content-search-unit-key="fixture-second:user">Example</div>');
+   if(variant==='separate-turn')strong.parentElement.setAttribute('data-turn-key','fixture-other');
+   if(variant==='reverse')turn.append(weak);
+   if(variant==='hidden-landmark')weak.hidden=true;
+   if(variant==='mixed-landmark')weak.setAttribute('data-turn','user');
+   const witness=variant==='no-witness'?null:variant==='wrong-witness'?'user:shell:other:user':getPair(owner).user;
+   const proof=dom.firstUserEvidence(main,null,witness);
+   eq(proof.kind,variant==='valid'?'unique':'ambiguous','landmark/shell '+variant);
+   if(variant==='valid'){
+     eq(proof.id,'user:shell:fixture-shell:user','unique explicit shell');
+     eq(proof.id,getPair(owner).user,'current witness agreement');
+     eq(getPair(owner).afterUser,true,'response order retained');
+   }
+ }
  owner=setup();
  const mixed=main.querySelector('[data-turn-key="u"]');
  mixed.setAttribute('data-turn','user');
