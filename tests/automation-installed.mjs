@@ -325,6 +325,10 @@ try{
  await press(h,'Prepare resume prompt');
  const preview=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-preview');
  assert.ok(preview&&attr(preview,'hidden')===null,'preview available');
+ const previewBounds=await h.page.locator('#chat-signals-automation-hud').boundingBox();
+ const viewport=h.page.viewportSize();
+ assert.ok(previewBounds&&previewBounds.y>=0&&previewBounds.y+previewBounds.height<=viewport.height+1,
+   'expanding handoff preview keeps HUD inside viewport: '+JSON.stringify(previewBounds));
  const {object}=await h.cdp.send('DOM.resolveNode',{nodeId:preview.nodeId});
  const {result:previewValue}=await h.cdp.send('Runtime.callFunctionOn',{objectId:object.objectId,functionDeclaration:'function(){return this.value;}',returnByValue:true});
  assert.ok(previewValue.value.endsWith('Synthetic repo checkpoint: finish test gate.'),'exact explicit checkpoint');
