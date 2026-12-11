@@ -29,9 +29,12 @@
   function parseReply(blocks) {
     if(!Array.isArray(blocks)||!blocks.length||blocks.length>512)return fail('invalid-blocks');
     let result=null,milestone=-1,reasoning=null,reasoningIndex=-1;
+    // Only independently classified trailing file cards are neutral.
+    let end=blocks.length;
+    while(end>0&&blocks[end-1]?.kind==='attachment')end--;
     for(let i=0;i<blocks.length;i++){
       const block=blocks[i];
-      if(!block||!['plain','other','candidate'].includes(block.kind))return fail('invalid-block');
+      if(!block||!['plain','other','candidate','attachment'].includes(block.kind))return fail('invalid-block');
       if(block.kind!=='candidate')continue;
       if(typeof block.text!=='string'||block.text.length>80)return fail('invalid-marker');
       const raw=block.text.trim();
@@ -48,12 +51,12 @@
       const parsed=parseLine(raw);
       if(!parsed)return fail('invalid-marker');
       if(result)return fail('multiple-statuses');
-      if(i!==blocks.length-1)return fail('nonfinal-status');
+      if(i!==end-1)return fail('nonfinal-status');
       result=parsed;
     }
     if(!result)return fail('missing-status');
-    if(milestone!==-1&&milestone!==blocks.length-2)return fail('misplaced-milestone');
-    if(reasoningIndex!==-1&&reasoningIndex!==blocks.length-(milestone!==-1?3:2))return fail('misplaced-reasoning');
+    if(milestone!==-1&&milestone!==end-2)return fail('misplaced-milestone');
+    if(reasoningIndex!==-1&&reasoningIndex!==end-(milestone!==-1?3:2))return fail('misplaced-reasoning');
     return Object.freeze({kind:'marker',...result,milestone:milestone!==-1,reasoning});
   }
   function countdown(seconds){
