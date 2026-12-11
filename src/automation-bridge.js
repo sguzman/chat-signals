@@ -8,7 +8,7 @@
    const initialURL=typeof win.location?.href==='string'?win.location.href:null;
    const landingURL=initialURL&&root.ChatSignalsColor&&!root.ChatSignalsColor.identity(initialURL)?initialURL:null;
    let review=null,reviewTimer=null,claimGeneration=0,attachmentRevision=0,newChat=null,newChatTimer=null,newChatProbe=null;
-   let intentStatus='unavailable',intentGeneration=0;
+   let intentStatus='unavailable',intentGeneration=0,settingsStore=null,manualCheck=null;
    const validIntent=value=>['disarmed','await-manual','suspended'].includes(value)?value:'unavailable';
    function registeredIntent(value){
      if(disposed||intentStatus==='saving'||intentStatus==='clearing')return;
@@ -16,7 +16,7 @@
    }
    function persistIntent(action){
      if(typeof owner.intentMessage!=='function')return;
-     const generation=++intentGeneration;
+     const generation=++intentGeneration;manualCheck=null;
      intentStatus=action==='arm'?'saving':'clearing';show();
      let request;
      try{request=owner.intentMessage(action);}catch{request=null;}
@@ -27,6 +27,46 @@
        if(disposed||generation!==intentGeneration)return;
        intentStatus='unavailable';show();
      });
+   }
+   // The content owner calls this before recording an actual manual
+   // submission. The existing tracker must independently confirm its epoch.
+   function manualIntentSubmit(event){
+     if(disposed||!runtime||!settingsStore||manualCheck||intentStatus!=='await-manual'||
+       !['idle','stopped'].includes(metadataView.phase)||event?.isTrusted!==true||legacy()||!connected())return false;
+     if(event.type==='keydown'&&(event.key!=='Enter'||event.shiftKey||event.altKey||event.metaKey||event.ctrlKey||event.isComposing||event.repeat||event.defaultPrevented))return false;
+     const before=read();
+     if(!before||before.notice||before.stopVisible||!['idle','finished'].includes(before.evidence.phase))return false;
+     const c=composer({stopVisible:false,manualInterference:false}),target=event.target;
+     if(!c?.unique||!c.editor||!c.send||!c.enabledSend||c.legacyHUD)return false;
+     const owns=event.type==='click'?target?.closest?.('button')===c.send:
+       event.type==='keydown'?target===c.editor||c.editor.contains(target):
+       event.type==='submit'?target===c.editor.closest('form'):false;
+     if(!owns)return false;
+     const token=++intentGeneration,at=Date.now();
+     manualCheck=token;
+     const baseline={leaseKey:before.leaseKey,evidence:before.evidence};
+     let request;
+     try{request=Promise.all([owner.intentMessage('read'),settingsStore.read()]);}catch{manualCheck=null;return false;}
+     Promise.resolve(request).then(([ack,raw])=>{
+       if(disposed||token!==intentGeneration||manualCheck!==token)return;
+       manualCheck=null;
+       if(ack?.ok!==true||ack.intent!=='await-manual'){
+         intentStatus=ack?.ok===true?validIntent(ack.intent):'unavailable';show();return;
+       }
+       const current=read();
+       if(Date.now()-at>9000||!current||current.notice||current.evidence.route!==baseline.evidence.route||
+         current.evidence.document!==baseline.evidence.document||current.leaseKey!==baseline.leaseKey||
+         current.evidence.epoch!==baseline.evidence.epoch+1||current.evidence.historical!==false||
+         !current.evidence.seenActivity||!['idle','stopped'].includes(metadataView.phase))return;
+       // Restored runs are reminder-only. Explicit Start remains the
+       // separate way to authorize optional unsent draft preparation.
+       const prefs={...Settings.runSettings(raw),prepareDraft:false,rolloverOffer:false};
+       runtime.start(prefs,{manualBaseline:baseline});
+     },()=>{
+       if(disposed||token!==intentGeneration||manualCheck!==token)return;
+       manualCheck=null;intentStatus='unavailable';show();
+     });
+     return true;
    }
    function cancelNewChat(reason='stopped'){
      if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
@@ -297,7 +337,7 @@
      return review.text;
    }
    function routeChanged(url){
-     intentGeneration++;intentStatus='unavailable';
+     intentGeneration++;manualCheck=null;intentStatus='unavailable';
      attachmentRevision++;
      clearReview();
      clearHandoff('route-changed');noticeProjection?.clear();
@@ -376,7 +416,7 @@
      if(e.isTrusted&&newChat)cancelNewChat('manual-interference');
    }
    function pause(intentCleared=false){
-     intentGeneration++;intentStatus=intentCleared?'disarmed':'unavailable';
+     intentGeneration++;manualCheck=null;intentStatus=intentCleared?'disarmed':'unavailable';
      attachmentRevision++;cancelNewChat();
      if(disposed||!runtime)return false;
      clearReview();clearHandoff('cancelled');noticeProjection?.clear();noticeOptIn=false;
@@ -387,7 +427,7 @@
      if(disposed||mounting||hud)return;
      mounting=true;
      try{
-       const store=Settings.createStore(storage);
+       const store=Settings.createStore(storage);settingsStore=store;
        runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,
          legacy:()=>legacy()||!connected(),update:v=>{metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,onLengthLimit:offerLength,
@@ -411,7 +451,7 @@
            return {main:live.main,editor:c.editor,route:live.route,document:live.document,revision:attachmentRevision};
          };
          return root.ChatSignalsQoLAttachment?.attach({doc,win,readContext})||'unavailable';
-       },onStart:prefs=>{clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();if(!root.ChatSignalsColor?.identity(win.location.href))return armNewChat(prefs);const started=runtime.start(prefs);if(started)persistIntent('arm');return started;},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();if(root.ChatSignalsColor?.identity(win.location.href))persistIntent('clear');else{intentGeneration++;intentStatus='unavailable';show();}}});
+       },onStart:prefs=>{intentGeneration++;manualCheck=null;clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();if(!root.ChatSignalsColor?.identity(win.location.href))return armNewChat(prefs);const started=runtime.start(prefs);if(started)persistIntent('arm');return started;},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();if(root.ChatSignalsColor?.identity(win.location.href))persistIntent('clear');else{intentGeneration++;manualCheck=null;intentStatus='unavailable';show();}}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        if(intentGeneration===0&&intentStatus==='unavailable')registeredIntent(owner.intentStatus?.());show();refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);win.removeEventListener('popstate',historyNavigation,true);}
@@ -419,12 +459,13 @@
    }
    function dispose(){
      if(disposed)return;
+     intentGeneration++;manualCheck=null;settingsStore=null;
      cancelNewChat('disposed');disposed=true;clearReview();clearHandoff('disposed');noticeProjection?.clear();noticeOptIn=false;runtime?.dispose();hud?.dispose();
      for(const name of events)win.removeEventListener(name,gesture,true);
      win.removeEventListener('popstate',historyNavigation,true);
      projection.reset();latest=null;witness=null;
    }
-   return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata,registeredIntent,sourceProof,pause,newChatSubmit});
+   return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata,registeredIntent,sourceProof,pause,newChatSubmit,manualIntentSubmit});
  }
  root.ChatSignalsAutomationBridge=Object.freeze({create});
  if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationBridge;
