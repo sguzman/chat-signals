@@ -55,8 +55,10 @@ async function suite(runtime,controller,core,eq){
   check(readonly.r.snapshot().phase,'ready','read-only ready');check(readonly.counts().inserts,0,'read-only never inserts');check(readonly.counts().clicks,0,'read-only never sends');
   readonly.nextManual();check(readonly.r.snapshot().count,1,'read-only manual turn counted');readonly.r.stop();
   const cancelled=fixture();cancelled.r.start({});cancelled.r.manual({explicitCancel:true});check(cancelled.r.snapshot().phase,'stopped','explicit cancel disarms initial armed state');cancelled.advance(6000);check(cancelled.counts().clicks,0,'no send after explicit cancellation');
-  const denied=fixture({denied:true});denied.r.start({});check(denied.r.snapshot().reason,'lease-unavailable','lock denied');
-  const late=fixture({defer:true});late.r.start({});check(late.view().phase,'acquiring','pending lock');late.r.stop();late.lateLock();check(late.r.snapshot().phase,'stopped','late acquisition cannot rearm');check(late.counts().jobs,0,'no timer after cancellation');
+  const denied=fixture({denied:true});let armed=0;denied.r.start({},{onArmed:()=>armed++});check(denied.r.snapshot().reason,'lease-unavailable','lock denied');check(armed,0,'denied request cannot save intent');
+  const late=fixture({defer:true});late.r.start({},{onArmed:()=>armed++});check(late.view().phase,'acquiring','pending lock');check(armed,0,'pending lock cannot save intent');late.r.stop();late.lateLock();check(late.r.snapshot().phase,'stopped','late acquisition cannot rearm');check(late.counts().jobs,0,'no timer after cancellation');check(armed,0,'cancelled request cannot save intent');
+  const confirmed=fixture({defer:true});confirmed.r.start({},{onArmed:()=>armed++});check(armed,0,'not saved while waiting');confirmed.lateLock();check(armed,1,'save only on confirmed lock and arm');confirmed.r.stop();
+  const changed=fixture({defer:true});changed.r.start({},{onArmed:()=>armed++});changed.navigate();changed.lateLock();check(armed,1,'changed route cannot save intent');check(changed.r.snapshot().reason,'identity-changed','changed route rejected at acquisition');
   for(const option of ['insertFails','insertThrows']){
     const f=fixture({[option]:true});f.r.start({});f.live();f.finish();f.advance(4000);
     check(f.r.snapshot().reason,'insertion-failed',option+' diagnosis');
