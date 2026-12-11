@@ -39,6 +39,14 @@ function suite(api,eq){
   check(api.pair(null,null).afterUser,false,'unresolved pair');
   check(api.composer(null).unique,false,'missing composer');
   check(api.composer({getElementById:()=>null}).stopVisible,true,'missing live evidence');
+  const card=(filename='report.pdf',type='PDF',extra=false,overflow=true)=>el('DIV',{class:'flex'},[el('DIV',{class:overflow?'overflow-hidden':''},[el('SPAN',{class:'truncate',title:filename},[text(filename)]),el('SPAN',{},[el('SPAN',{},[text(type)])]),...(extra?[el('SPAN',{},[text('Extra prose')])]:[])])]);
+  const trailing=blocks(p(text('[[CONTINUE]]')),card());
+  check(trailing[1].kind,'attachment','observed card structure');
+  check(Object.keys(trailing[1]).length,1,'no filename retained');
+  check(blocks(card('report.docx','PDF'))[0].kind,'other','extension mismatch');
+  check(blocks(card('report.pdf','PDF',true))[0].kind,'other','extra visible prose');
+  check(blocks(card('report.pdf','PDF',false,false))[0].kind,'other','missing overflow evidence');
+  check(blocks(el('DIV',{},[el('SPAN',{},[text('report.pdf')]),el('SPAN',{},[text('PDF')])]))[0].kind,'other','generic two labels rejected');
   return count;
 }
 test('bounded DOM adapter structural fixtures',()=>{assert.ok(suite(api,assert.equal)>=19);});
