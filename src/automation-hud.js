@@ -102,7 +102,13 @@
     if(!blocked&&((phase==='armed'&&snapshot.newChatAssigned===true)||(phase==='stopped'&&reason==='new-chat-evidence-timeout'))&&Object.prototype.hasOwnProperty.call(firstTurnChecks,snapshot.newChatCheck))
       detail+=' — '+firstTurnChecks[snapshot.newChatCheck];
     const guidance=phase==='stopped'&&!blocked?(advice?.[1]||(reason==='stopped'?'':'Inspect the latest response and draft before starting again. No automatic retry.')):'';
-    return Object.freeze({detail,guidance,canStart:!blocked&&!active&&phase!=='unavailable',canStop:active,active});
+    const intent=snapshot?.intentStatus;
+    if(!blocked&&intent==='await-manual'&&!active)detail+=' — Saved intent; Start to monitor a fresh manual turn';
+    if(!blocked&&intent==='suspended')detail+=' — Saved intent belongs to another conversation';
+    if(intent==='saving')detail+=' — Saving intent';
+    if(intent==='clearing')detail+=' — Clearing intent';
+    if(intent==='unavailable'&&phase==='stopped')detail+=' — Saved intent status unverified';
+    return Object.freeze({detail,guidance,canStart:!blocked&&!active&&phase!=='unavailable'&&intent!=='clearing'&&intent!=='suspended',canStop:active||['await-manual','suspended','saving'].includes(intent)||intent==='unavailable'&&phase==='stopped',active});
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
