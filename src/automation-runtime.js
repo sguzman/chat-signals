@@ -112,12 +112,19 @@
         else cleanup();
       }catch{stop('runtime-error');}
     }
-    function start(preferences,{firstSubmission=false,manualBaseline=null,onArmed=null}={}){
+    function start(preferences,{firstSubmission=false,manualBaseline=null,onArmed=null,completedFirst=false,verifyFirst=null}={}){
       if(disposed||acquiring||release)return false;
       let first;
       try{first=sample();if(!first||first.notice||legacy()||!locks?.request){stop('not-authorized');return false;}}
       catch{stop('not-authorized');return false;}
       if(firstSubmission&&(first.evidence.epoch!==1||first.evidence.historical!==false||!first.evidence.user||!['submitted','generating','verifying','finished'].includes(first.evidence.phase))){stop('new-chat-unsafe');return false;}
+      // A recovered first turn must still be completed, fresh and owned
+      // both before requesting the lock and once the lock is granted.
+      const completedProof=current=>current.evidence.phase==='finished'&&current.evidence.freshTerminal===true&&
+        current.evidence.afterUser===true&&!!current.evidence.assistant&&current.evidence.user===first.evidence.user&&
+        current.evidence.assistant===first.evidence.assistant&&typeof verifyFirst==='function'&&verifyFirst(current)===true;
+      try{if(completedFirst&&(!firstSubmission||!completedProof(first))){stop('new-chat-unsafe');return false;}}
+      catch{stop('new-chat-unsafe');return false;}
       // A resumed reminder is authorized only by a captured pre-gesture
       // baseline and a new observed epoch, never by saved intent alone.
       const freshManual=current=>manualBaseline&&same(manualBaseline,current)&&
@@ -141,6 +148,7 @@
               const current=safeInitial();
               if(!current){stop('identity-changed');return;}
               if(firstSubmission&&(current.evidence.epoch!==1||current.evidence.historical!==false||current.evidence.user!==first.evidence.user)){stop('new-chat-unsafe');return;}
+              if(completedFirst&&!completedProof(current)){stop('new-chat-unsafe');return;}
               if(manualBaseline&&!freshManual(current)){stop('not-authorized');return;}
               scope=current;
               const baseline=manualBaseline?manualBaseline.evidence:firstSubmission?{...current.evidence,epoch:0,phase:'idle',user:null,assistant:null,afterUser:false,seenActivity:false,freshTerminal:false}:current.evidence;
