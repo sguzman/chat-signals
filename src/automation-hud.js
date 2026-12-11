@@ -117,17 +117,19 @@
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
     if(!win)return null;
-    let current={phase:'unavailable'},prefs=settings.normalize(),disposed=false,busy=false,loaded=false,writeChain=Promise.resolve(),collapsed=false,position=null,drag=null;
+    let current={phase:'unavailable'},prefs=settings.normalize(),disposed=false,busy=false,loaded=false,writeChain=Promise.resolve(),collapsed=false,position=null,drag=null,dismissed=false;
     const host=doc.createElement('div');host.id=ID;
     const shadow=host.attachShadow({mode:'closed'});
     const style=doc.createElement('style');
     style.textContent=':host{all:initial;position:fixed;right:12px;bottom:96px;z-index:2147483000;color-scheme:light dark;font:13px system-ui;color:CanvasText}section{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;padding:10px;width:min(330px,85vw);max-height:calc(100vh - 16px);display:flex;flex-direction:column;box-shadow:0 2px 12px #0003}header{display:flex;flex-wrap:wrap;gap:6px;align-items:center}strong{flex:1;min-width:75px}#hud-move{cursor:grab;touch-action:none;user-select:none}#hud-move:active{cursor:grabbing}#hud-details{min-height:0;overflow:auto}header,#status{flex-shrink:0}[hidden]{display:none!important}section[data-compact]{width:min(270px,85vw);padding:7px}button,input,textarea{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:5px}button:disabled{opacity:.5}label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}input[type=number]{width:64px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px;text-align:left}td:not(:first-child),th:not(:first-child){text-align:center}#status,#notice{margin-top:6px;overflow-wrap:anywhere}#settings{max-height:48vh;overflow:auto;margin-top:8px}small{display:block;margin-top:6px}textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:64px;margin:5px 0;padding:6px}#handoff-panel{margin-top:8px}';
     shadow.append(style);
     const add=(parent,tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;};
-    const section=add(shadow,'section'),header=add(section,'header');
+    const section=add(shadow,'section'),header=add(section,'header');section.id='hud-panel';
     add(header,'strong','Chat Signals');
-    const start=add(header,'button','Start'),stop=add(header,'button','Stop'),toggle=add(header,'button','⚙'),compact=add(header,'button','−'),move=add(header,'button','↔');
-    for(const b of [start,stop,toggle,compact,move])b.type='button';
+    const start=add(header,'button','Start'),stop=add(header,'button','Stop'),toggle=add(header,'button','⚙'),compact=add(header,'button','−'),move=add(header,'button','↔'),dismiss=add(header,'button','×');
+    for(const b of [start,stop,toggle,compact,move,dismiss])b.type='button';
+    dismiss.setAttribute('aria-label','Dismiss Chat Signals');dismiss.title='Hide idle HUD; restore with Chat Signals button';
+    const restore=add(shadow,'button','Chat Signals');restore.type='button';restore.hidden=true;restore.setAttribute('aria-label','Restore Chat Signals');restore.setAttribute('aria-controls','hud-panel');
     move.id='hud-move';move.setAttribute('aria-label','Move Chat Signals; arrow keys move, Home resets');move.title='Drag to move; arrow keys move; Home resets';
     compact.setAttribute('aria-label','Collapse Chat Signals');compact.setAttribute('aria-expanded','true');compact.setAttribute('aria-controls','hud-details');
     toggle.setAttribute('aria-label','Automation settings');
@@ -202,9 +204,23 @@
       if(e.isTrusted&&drag?.id===e.pointerId)endDrag();
     });
     resetPosition.addEventListener('click',e=>{if(e.isTrusted&&!disposed)resetLayout();});
+    function canDismiss(view){return !busy&&!view.active&&!view.canStop&&['idle','stopped'].includes(current.phase);}
+    dismiss.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||dismiss.disabled||!canDismiss(presentation(current,Boolean(doc.getElementById(LEGACY)))))return;
+      endDrag();dismissed=true;render();restore.focus();
+    });
+    restore.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||!dismissed)return;
+      dismissed=false;render();dismiss.focus();
+    });
     function render(){
       if(disposed)return;
       const view=presentation(current,Boolean(doc.getElementById(LEGACY)));
+      // Never hide an active run or an intent that still needs Stop.
+      // A state-driven restoration must not steal the user's focus.
+      const allowed=canDismiss(view);
+      if(!allowed)dismissed=false;
+      section.hidden=dismissed;restore.hidden=!dismissed;dismiss.disabled=!allowed;
       details.hidden=collapsed;toggle.hidden=collapsed;
       if(collapsed)section.setAttribute('data-compact','');else section.removeAttribute('data-compact');
       compact.textContent=collapsed?'+':'−';compact.setAttribute('aria-expanded',String(!collapsed));
