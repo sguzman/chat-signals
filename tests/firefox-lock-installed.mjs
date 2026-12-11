@@ -26,6 +26,47 @@ const probe=`(async()=>{
   const check=(condition,code)=>{if(!condition)throw Error(code);};
   const until=async fn=>{for(let i=0;i<100;i++){if(await fn())return true;await sleep(50);}return false;};
   let first,second;
+  const observations=[];
+  const failureKind=error=>{
+    try{
+      const message=String(error?.message||'');
+      if(message.includes('Permission denied')&&message.includes('then'))return 'promise-permission';
+      if(message.includes('Permission denied'))return 'permission-other';
+      return ['TypeError','SecurityError','AbortError','NotSupportedError','InvalidStateError'].includes(error?.name)?error.name:'other';
+    }catch{return 'unreadable';}
+  };
+  // Isolate callback assimilation from the application runtime. Every
+  // request uses a different synthetic key and is released explicitly.
+  async function probeLock(kind){
+    const key='synthetic-probe-'+kind;
+    const result={kind,callback:false,grant:false,outcome:'pending',held:null,category:null};
+    observations.push(result);
+    let resolveHold=null;
+    try{
+      const C=kind==='sandbox'?Promise:window.Promise;
+      const makeHold=()=>new C(resolve=>{resolveHold=resolve;});
+      const prebuilt=kind==='window-prebuilt'?makeHold():null;
+      const request=navigator.locks.request(key,{ifAvailable:true,mode:'exclusive'},lock=>{
+        result.callback=true;result.grant=Boolean(lock);
+        if(!lock||kind==='void')return undefined;
+        return prebuilt||makeHold();
+      });
+      const completion=Promise.resolve(request).then(()=>{result.outcome='fulfilled';},error=>{
+        result.outcome='rejected';result.category=failureKind(error);
+      });
+      await until(()=>result.callback||result.outcome!=='pending');
+      if(kind!=='void'){
+        await sleep(150);
+        try{result.held=Boolean((await navigator.locks.query()).held?.some(x=>x.name===key));}
+        catch(error){result.queryError=failureKind(error);}
+      }
+      const beforeRelease=result.outcome;
+      resolveHold?.();
+      await Promise.race([completion,sleep(1000)]);
+      result.beforeRelease=beforeRelease;
+    }catch(error){result.category=failureKind(error);result.outcome='threw';}
+    finally{resolveHold?.();}
+  }
   try{
     const runtime=globalThis.ChatSignalsAutomationRuntime,controller=globalThis.ChatSignalsAutomationController,core=globalThis.ChatSignalsAutomationCore;
     const leaseKey='synthetic-firefox-isolated-lock';
@@ -38,9 +79,10 @@ const probe=`(async()=>{
       return {r,events};
     };
     const held=async()=>Boolean((await navigator.locks.query()).held?.some(x=>x.name===leaseKey));
+    for(const kind of ['void','sandbox','window','window-prebuilt'])await probeLock(kind);
     first=make();second=make();
     check(first.r.start({prepareDraft:false}),'first-start');
-    check(await until(()=>first.r.snapshot().phase==='armed'),'first-arm');
+    check(await until(()=>['armed','stopped'].includes(first.r.snapshot().phase))&&first.r.snapshot().phase==='armed','first-arm');
     await sleep(300);
     check(first.r.snapshot().phase==='armed','first-lifetime');
     check(await held(),'first-held');
@@ -61,7 +103,13 @@ const probe=`(async()=>{
   }catch(error){
     const allowed=['first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release'];
     status('FAIL:'+ (allowed.includes(error?.message)?error.message:'unexpected'));
-  }finally{first?.r.dispose();second?.r.dispose();}
+  }finally{
+    // Only fixed test codes, booleans and the runtime's finite diagnostic
+    // categories are written to the synthetic fixture. No exception text.
+    const summary=instance=>instance?{phase:instance.r.snapshot().phase,reason:instance.r.snapshot().reason,events:instance.events}:null;
+    document.documentElement.setAttribute('data-fixture-diagnostics',JSON.stringify({observations,first:summary(first),second:summary(second)}));
+    first?.r.dispose();second?.r.dispose();
+  }
 })();`;
 try{
   await mkdir(extension);
@@ -79,6 +127,7 @@ try{
   const created=await command('POST','/session',{capabilities:{alwaysMatch:{browserName:'firefox','moz:firefoxOptions':{args:['-headless'],prefs:{'app.update.enabled':false,'datareporting.healthreport.uploadEnabled':false,'toolkit.telemetry.enabled':false}}}}},60000);
   session=created.sessionId;
   assert.ok(session,'disposable Firefox session');
+  console.log('Installed Firefox version:',created.capabilities?.browserVersion||'unknown');
   await command('POST','/session/'+session+'/moz/addon/install',{path:xpi,temporary:true});
   await command('POST','/session/'+session+'/url',{url:'http://127.0.0.1:'+server.address().port+'/'});
   let result=null;
@@ -87,6 +136,8 @@ try{
     if(result)break;
     await sleep(150);
   }
+  const diagnostics=await command('POST','/session/'+session+'/execute/sync',{script:"return document.documentElement.getAttribute('data-fixture-diagnostics');",args:[]});
+  console.log('Synthetic Firefox lock diagnostics:',diagnostics||'unavailable');
   assert.equal(result,'PASS','actual isolated Firefox content script holds, denies and releases lock');
   console.log('PASS: installed Firefox MV3 isolated lock lifetime, contention and reacquisition');
 }finally{
