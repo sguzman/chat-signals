@@ -11,7 +11,7 @@
    let intentStatus='unavailable',intentGeneration=0,settingsStore=null,manualCheck=null;
    let diagnostics=null;
    const diagnosticPhases=['idle','acquiring','armed','active','settling','delay','waiting','inserting','ready','stopped','submitted','generating','verifying','finished','unknown','failed','interrupted','limit'];
-   const diagnosticReasons=['stopped','new-chat-route','new-chat-composer','new-chat-unsafe','new-chat-submit-unseen','new-chat-route-changed','new-chat-scope-mismatch','new-chat-phase','new-chat-first-user','new-chat-timeout','new-chat-evidence-timeout','new-chat-arm-expired','first-reply-review-complete','first-reply-review-timeout','first-reply-review-interrupted','identity-changed','manual-interference','lease-unavailable','lease-lost','not-authorized','reply-mismatch','user-changed','observer-unknown','observer-failed','observer-limit','observer-interrupted','runtime-error','ALL_DONE','QA_REQUIRED','INPUT_REQUIRED','BLOCKED','CONTEXT_LIMIT'];
+   const diagnosticReasons=['stopped','new-chat-route','new-chat-composer','new-chat-unsafe','new-chat-submit-unseen','new-chat-route-changed','new-chat-scope-mismatch','new-chat-phase','new-chat-first-user','new-chat-timeout','new-chat-evidence-timeout','new-chat-arm-expired','first-reply-review-complete','first-reply-review-timeout','first-reply-review-interrupted','identity-changed','manual-interference','lease-unavailable','lease-lost','lease-api-error','lease-api-after-grant','not-authorized','reply-mismatch','user-changed','observer-unknown','observer-failed','observer-limit','observer-interrupted','runtime-error','ALL_DONE','QA_REQUIRED','INPUT_REQUIRED','BLOCKED','CONTEXT_LIMIT'];
    const diagnosticChecks=['live-snapshot','notice','historical','epoch','user-identity','first-user-missing','first-user-unresolved','first-user-ambiguous','first-user-role-budget','first-user-explicit-conflict','first-user-same-turn-conflict','first-user-separate-turns','registration'];
    const finite=(value,allowed)=>allowed.includes(value)?value:null;
    const diagnosticActive=()=>diagnostics?.recording===true&&Date.now()-diagnostics.started<=1200000;
@@ -546,7 +546,7 @@
      mounting=true;
      try{
        const store=Settings.createStore(storage);settingsStore=store;
-       runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,read,
+       runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,holdPromise:win.Promise||Promise,leaseEvent:event=>record('lease',{stage:finite(event.stage,['request','granted','denied','early-release','rejected-before-grant','rejected-after-grant']),category:finite(event.category,['promise-permission','other'])}),read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,
          legacy:()=>legacy()||!connected(),update:v=>{metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,onLengthLimit:offerLength,
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
