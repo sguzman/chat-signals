@@ -197,7 +197,7 @@ test('first-turn uncertainty preserves the narrow assignment gates and times out
  globalThis.ChatSignalsRolloverNavigation={};
  globalThis.ChatSignalsRolloverEvidence={scopeFromURL:url=>url.includes('synthetic-foreign')?{kind:'project',scope:'other'}:{kind:'chat',scope:null},create:()=>({clear(){}})};
  try{
-   for(const scenario of ['unseen','foreign-scope','live-snapshot','notice','historical','epoch','user-identity','first-user-missing','first-user-unresolved','first-user-ambiguous','first-user-role-budget','first-user-explicit-conflict','first-user-same-turn-conflict','first-user-separate-turns','first-user-mismatch','phase','registration']){
+   for(const scenario of ['unseen','foreign-scope','live-snapshot','notice','historical','epoch','user-identity','first-user-missing','first-user-unresolved','first-user-ambiguous','first-user-role-budget','first-user-explicit-conflict','first-user-separate-turns','first-user-mismatch','phase','registration']){
      let handlers,view,starts=0,writes=0,live=null,serial=0;
      const timers=new Map(),editor={},send={},main={querySelector:()=>null};
      const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
@@ -266,4 +266,46 @@ test('explicit Start saves intent only after confirmed arming and rejects late c
      bridge.dispose();
    }
  }finally{globalThis.ChatSignalsColor=old;}
+});
+
+
+test('same-turn ambiguity observes only independently witnessed first completion without continuation authority',async()=>{
+ const oldColor=globalThis.ChatSignalsColor,oldNav=globalThis.ChatSignalsRolloverNavigation,oldEvidence=globalThis.ChatSignalsRolloverEvidence;
+ globalThis.ChatSignalsColor={identity:url=>url.includes('/c/')?{key:url}:null};globalThis.ChatSignalsRolloverNavigation={};
+ globalThis.ChatSignalsRolloverEvidence={scopeFromURL:()=>({kind:'chat',scope:null}),create:()=>({clear(){}})};
+ try{
+  for(const scenario of ['complete','body-unavailable','wrong-witness','new-epoch','historical','notice','stop','navigate','timeout']){
+   let handlers,view,live=null,serial=0,starts=0,writes=0,parses=0,resamples=0,metadata=[],body=scenario==='body-unavailable'?null:{};
+   const timers=new Map(),editor={},send={},main={querySelector:()=>null};
+   const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
+   const win={location:{href:'https://chatgpt.com/'},navigator:{locks:{}},addEventListener(){},removeEventListener(){},
+    setTimeout(fn,delay){timers.set(++serial,{fn,delay});return serial;},clearTimeout(id){timers.delete(id);}};
+   const owner={live:()=>live,intentStatus:()=> 'disarmed',intentRegistration:()=> 'registered',metadata:v=>metadata.push(v),resample:()=>resamples++,intentMessage:action=>{if(action==='arm')writes++;return Promise.resolve({ok:true,intent:'disarmed'});}};
+   const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,
+    DOM:{mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),pair:()=>({user:'u1',assistant:'a1',afterUser:true,body}),firstUserEvidence:()=>({kind:'ambiguous',id:null,detail:'same-turn-conflict'}),classifyBlocks(){parses++;throw Error('unexpected parse');}},Controller:{create:()=>({})},Core:{},
+    Runtime:{create:()=>({start(){starts++;return true;},stop(){},wake(){},dispose(){}})},HUD:{mount:async x=>{handlers=x;return {update:v=>view=v,dispose(){}}}},Settings:{createStore:()=>({})}}});
+   await bridge.mount();assert.equal(handlers.onStart({max:30}),true);
+   assert.equal(bridge.newChatSubmit({type:'click',isTrusted:true,target:{closest:()=>send}}),true);
+   win.location.href='https://chatgpt.com/c/synthetic-review';assert.equal(bridge.routeChanged(win.location.href),true);
+   const route=win.location.href,document='synthetic-document';live={route,document,leaseKey:'synthetic-lock',main,assistantToken:11,actionToken:22,stop:true,notice:false};
+   const pub=(phase,epoch,changed,observed=null,restoredEpoch=null)=>bridge.publish({route,document,ready:true,restoredEpoch,state:{phase,reason:phase==='finished'?'fresh-assistant-terminal-action':'stop-visible',epoch,changed,confidence:phase==='finished'?'inferred':'observed'}},observed);
+   pub('generating',1,1);
+   assert.equal(view.newChatReviewOnly,true,scenario+' local observation');assert.equal(metadata.at(-1).phase,'idle','no dashboard lease');
+   assert.equal(timers.size,1,'only bounded deadline; no poll');assert.equal([...timers.values()][0].delay,3600000);
+   if(scenario==='stop')handlers.onStop();
+   else if(scenario==='navigate'){win.location.href='https://chatgpt.com/c/synthetic-other';bridge.routeChanged(win.location.href);}
+   else if(scenario==='timeout'){const [id,timer]=[...timers.entries()][0];timers.delete(id);timer.fn();assert.equal(view.reason,'first-reply-review-timeout');}
+   else{
+    live.stop=false;
+    if(scenario==='notice')live.notice=true;
+    const observed={assistantToken:11,actionToken:scenario==='wrong-witness'?99:22};
+    pub('finished',scenario==='new-epoch'?2:1,2,observed,scenario==='historical'?1:null);
+    if(['complete','body-unavailable'].includes(scenario))assert.equal(view.reason,'first-reply-review-complete');
+    else if(scenario==='wrong-witness')assert.equal(view.newChatReviewOnly,true,'unverified completion not certified');
+    else assert.equal(view.reason,'first-reply-review-interrupted');
+   }
+   assert.equal(starts,0,'no continuation runtime');assert.equal(writes,0,'no saved intent');assert.equal(parses,0,'no marker parse');assert.equal(resamples,0,'no probe after transition');
+   bridge.dispose();assert.equal(timers.size,0,'deadline cleared');
+  }
+ }finally{globalThis.ChatSignalsColor=oldColor;globalThis.ChatSignalsRolloverNavigation=oldNav;globalThis.ChatSignalsRolloverEvidence=oldEvidence;}
 });
