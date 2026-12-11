@@ -112,13 +112,23 @@
         else cleanup();
       }catch{stop('runtime-error');}
     }
-    function start(preferences,{firstSubmission=false}={}){
+    function start(preferences,{firstSubmission=false,manualBaseline=null}={}){
       if(disposed||acquiring||release)return false;
       let first;
       try{first=sample();if(!first||first.notice||legacy()||!locks?.request){stop('not-authorized');return false;}}
       catch{stop('not-authorized');return false;}
       if(firstSubmission&&(first.evidence.epoch!==1||first.evidence.historical!==false||!first.evidence.user||!['submitted','generating','verifying','finished'].includes(first.evidence.phase))){stop('new-chat-unsafe');return false;}
-      prefs=preferences;
+      // A resumed reminder is authorized only by a captured pre-gesture
+      // baseline and a new observed epoch, never by saved intent alone.
+      const freshManual=current=>manualBaseline&&same(manualBaseline,current)&&
+        ['idle','finished'].includes(manualBaseline.evidence?.phase)&&
+        Number.isSafeInteger(manualBaseline.evidence.epoch)&&
+        current.evidence.epoch===manualBaseline.evidence.epoch+1&&
+        current.evidence.revision>=manualBaseline.evidence.revision&&
+        current.evidence.historical===false&&current.evidence.seenActivity===true&&
+        ['submitted','generating','verifying','finished'].includes(current.evidence.phase);
+      if(manualBaseline&&(firstSubmission||!freshManual(first))){stop('not-authorized');return false;}
+      prefs=manualBaseline?{...preferences,prepareDraft:false,rolloverOffer:false}:preferences;
       const token=++generation;
       acquiring=true;render();
       try{
@@ -131,10 +141,11 @@
               const current=safeInitial();
               if(!current){stop('identity-changed');return;}
               if(firstSubmission&&(current.evidence.epoch!==1||current.evidence.historical!==false||current.evidence.user!==first.evidence.user)){stop('new-chat-unsafe');return;}
+              if(manualBaseline&&!freshManual(current)){stop('not-authorized');return;}
               scope=current;
-              const baseline=firstSubmission?{...current.evidence,epoch:0,phase:'idle',user:null,assistant:null,afterUser:false,seenActivity:false,freshTerminal:false}:current.evidence;
-              controller.arm(baseline,preferences,clock(),true);
-              if(firstSubmission)controller.observe(current.evidence,clock());
+              const baseline=manualBaseline?manualBaseline.evidence:firstSubmission?{...current.evidence,epoch:0,phase:'idle',user:null,assistant:null,afterUser:false,seenActivity:false,freshTerminal:false}:current.evidence;
+              controller.arm(baseline,prefs,clock(),true);
+              if(firstSubmission||manualBaseline)controller.observe(current.evidence,clock());
               if(finishIfStopped())return;
               render();queue(0);
             }catch{stop('runtime-error');}
