@@ -274,16 +274,16 @@ test('same-turn ambiguity observes only independently witnessed first completion
  globalThis.ChatSignalsColor={identity:url=>url.includes('/c/')?{key:url}:null};globalThis.ChatSignalsRolloverNavigation={};
  globalThis.ChatSignalsRolloverEvidence={scopeFromURL:()=>({kind:'chat',scope:null}),create:()=>({clear(){}})};
  try{
-  for(const scenario of ['complete','body-unavailable','wrong-witness','new-epoch','historical','notice','stop','navigate','timeout']){
-   let handlers,view,live=null,serial=0,starts=0,writes=0,parses=0,resamples=0,metadata=[],body=scenario==='body-unavailable'?null:{};
+  for(const scenario of ['complete','body-unavailable','hydrated','hydrated-mismatch','hydrated-no-body','hydrated-registration-pending','wrong-witness','new-epoch','historical','notice','stop','navigate','timeout']){
+   let handlers,view,live=null,serial=0,starts=0,writes=0,parses=0,resamples=0,metadata=[],body=scenario==='body-unavailable'?null:{},hydrated=false,user='u1',registration='registered';
    const timers=new Map(),editor={},send={},main={querySelector:()=>null};
    const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
    const win={location:{href:'https://chatgpt.com/'},navigator:{locks:{}},addEventListener(){},removeEventListener(){},
     setTimeout(fn,delay){timers.set(++serial,{fn,delay});return serial;},clearTimeout(id){timers.delete(id);}};
-   const owner={live:()=>live,intentStatus:()=> 'disarmed',intentRegistration:()=> 'registered',metadata:v=>metadata.push(v),resample:()=>resamples++,intentMessage:action=>{if(action==='arm')writes++;return Promise.resolve({ok:true,intent:'disarmed'});}};
+   const owner={live:()=>live,intentStatus:()=> 'disarmed',intentRegistration:()=> registration,metadata:v=>metadata.push(v),resample:()=>resamples++,intentMessage:action=>{if(action==='arm')writes++;return Promise.resolve({ok:true,intent:'disarmed'});}};
    const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,
-    DOM:{mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),pair:()=>({user:'u1',assistant:'a1',afterUser:true,body}),firstUserEvidence:()=>({kind:'ambiguous',id:null,detail:'same-turn-conflict'}),classifyBlocks(){parses++;throw Error('unexpected parse');}},Controller:{create:()=>({})},Core:{},
-    Runtime:{create:()=>({start(){starts++;return true;},stop(){},wake(){},dispose(){}})},HUD:{mount:async x=>{handlers=x;return {update:v=>view=v,dispose(){}}}},Settings:{createStore:()=>({})}}});
+    DOM:{mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),pair:()=>({user,assistant:'a1',afterUser:true,body}),firstUserEvidence:()=>hydrated?{kind:'unique',id:scenario==='hydrated-mismatch'?'other':user}:{kind:'ambiguous',id:null,detail:'same-turn-conflict'},classifyBlocks(){parses++;throw Error('unexpected parse');}},Controller:{create:()=>({})},Core:{},
+    Runtime:{create:()=>({start(prefs,options){starts++;assert.equal(options.completedFirst,true);assert.equal(options.firstSubmission,true);assert.equal(options.verifyFirst({evidence:{user}}),true);options.onArmed?.();return true;},stop(){},wake(){},dispose(){}})},HUD:{mount:async x=>{handlers=x;return {update:v=>view=v,dispose(){}}}},Settings:{createStore:()=>({})}}});
    await bridge.mount();assert.equal(handlers.onStart({max:30}),true);
    assert.equal(bridge.newChatSubmit({type:'click',isTrusted:true,target:{closest:()=>send}}),true);
    win.location.href='https://chatgpt.com/c/synthetic-review';assert.equal(bridge.routeChanged(win.location.href),true);
@@ -297,14 +297,18 @@ test('same-turn ambiguity observes only independently witnessed first completion
    else if(scenario==='timeout'){const [id,timer]=[...timers.entries()][0];timers.delete(id);timer.fn();assert.equal(view.reason,'first-reply-review-timeout');}
    else{
     live.stop=false;
+    if(scenario.startsWith('hydrated')){hydrated=true;user='server-user';}
+    if(scenario==='hydrated-no-body')body=null;
+    if(scenario==='hydrated-registration-pending')registration='pending';
     if(scenario==='notice')live.notice=true;
     const observed={assistantToken:11,actionToken:scenario==='wrong-witness'?99:22};
     pub('finished',scenario==='new-epoch'?2:1,2,observed,scenario==='historical'?1:null);
-    if(['complete','body-unavailable'].includes(scenario))assert.equal(view.reason,'first-reply-review-complete');
+    if(['complete','body-unavailable','hydrated-mismatch','hydrated-no-body','hydrated-registration-pending'].includes(scenario))assert.equal(view.reason,'first-reply-review-complete');
+    else if(scenario==='hydrated')assert.equal(starts,1,'resolved only at terminal');
     else if(scenario==='wrong-witness')assert.equal(view.newChatReviewOnly,true,'unverified completion not certified');
     else assert.equal(view.reason,'first-reply-review-interrupted');
    }
-   assert.equal(starts,0,'no continuation runtime');assert.equal(writes,0,'no saved intent');assert.equal(parses,0,'no marker parse');assert.equal(resamples,0,'no probe after transition');
+   assert.equal(starts,scenario==='hydrated'?1:0,'only proven completed first turn starts runtime');assert.equal(writes,scenario==='hydrated'?1:0,'only proven completed first turn saves intent');assert.equal(parses,0,'no marker parse');assert.equal(resamples,0,'no probe after transition');
    bridge.dispose();assert.equal(timers.size,0,'deadline cleared');
   }
  }finally{globalThis.ChatSignalsColor=oldColor;globalThis.ChatSignalsRolloverNavigation=oldNav;globalThis.ChatSignalsRolloverEvidence=oldEvidence;}
