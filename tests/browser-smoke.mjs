@@ -193,7 +193,13 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           const button=[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Start');
           const r=button.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
         });
-        await firstPage.mouse.click(start.x,start.y);
+        if(scenario.reviewOnly&&!scenario.hydrate){
+          const point=await firstPage.evaluate(()=>{const b=[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Record diagnostics');const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+          await firstPage.mouse.click(point.x,point.y);
+          assert.equal(await firstPage.evaluate(()=>[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Download diagnostics').disabled),false,'explicitly enabled diagnostics');
+        }
+        const currentStart=await firstPage.evaluate(()=>{const b=[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Start');const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+        await firstPage.mouse.click(currentStart.x,currentStart.y);
         await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Armed'));
         await firstPage.locator('button[data-testid="send-button"]').click();
         if(scenario.reviewOnly){
@@ -213,6 +219,21 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.arms),0,'no persisted authority after completion');
           assert.equal(await firstPage.locator('#prompt-textarea').textContent(),'','no draft even when draft preference enabled');
           assert.equal(await firstPage.evaluate(()=>[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Start').disabled),false,'explicit Start available after review');
+          const downloadPoint=await firstPage.evaluate(()=>{const b=[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Download diagnostics');const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+          const download=firstPage.waitForEvent('download',{timeout:10000});
+          await firstPage.mouse.click(downloadPoint.x,downloadPoint.y);
+          const exported=await download;
+          assert.equal(exported.suggestedFilename(),'chat-signals-diagnostics.json');
+          const raw=await readFile(await exported.path(),'utf8'),report=JSON.parse(raw);
+          assert.equal(report.schema,'chat-signals-first-turn-diagnostics/v1');
+          assert.ok(report.events.some(e=>e.event==='manual-submit'));
+          assert.ok(report.events.some(e=>e.event==='route-assigned'));
+          assert.ok(report.events.some(e=>e.event==='first-user-structure'&&e.data.detail==='same-turn-conflict'&&e.data.structure.roles.length===2));
+          assert.ok(report.events.some(e=>e.event==='hud'&&e.data.reason==='first-reply-review-complete'));
+          for(const secret of ['Example prompt','Example reply','synthetic-conflict','fresh-user','fresh-assistant','synthetic-review-conflict','https://chatgpt.com','[[CONTINUE]]'])
+            assert.ok(!raw.includes(secret),'diagnostic excludes fixture private canary');
+          await exported.delete();
+          console.log('PASS '+name+': actual diagnostic JSON download with structural evidence and no raw private values');
           console.log('PASS '+name+': same-turn conflict completes as local review-only without draft, saved intent or submission');
           continue;
         }
