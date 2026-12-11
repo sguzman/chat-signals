@@ -83,6 +83,13 @@
       detail+=` — ${snapshot.count}/${snapshot.max} manual follow-ups`;
     if(!blocked&&phase==='ready'&&['MEDIUM','HIGH','KEEP'].includes(snapshot.reasoning))
       detail+=' — '+(snapshot.reasoning==='KEEP'?'Keep current reasoning':'Recommended reasoning: '+(snapshot.reasoning==='MEDIUM'?'Medium':'High'));
+    if(!blocked&&phase==='ready'&&['MEDIUM','HIGH'].includes(snapshot.reasoning)&&
+      Object.prototype.hasOwnProperty.call(snapshot,'selectedReasoning')){
+      const selected=snapshot.selectedReasoning;
+      if(['MEDIUM','HIGH'].includes(selected))
+        detail+=' — '+(selected===snapshot.reasoning?'Selection matches':'Currently '+(selected==='MEDIUM'?'Medium':'High')+'; select manually');
+      else detail+=' — Current effort not verified; check manually';
+    }
     const reason=snapshot?.reason;
     if(!blocked&&phase==='stopped'&&Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
       detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
