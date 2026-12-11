@@ -74,7 +74,14 @@ test('dashboard probes only registered reports and hides changed routes',async()
 test('background accepts only registered current automation reports',async()=>{
  const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
  const listeners={},session={},local={},focusCalls=[],stopCalls=[];let url='https://chatgpt.com/c/synthetic-registry';
- const area=store=>({get(key,cb){cb({[key]:store[key]});},set(values,cb){Object.assign(store,values);cb();}});
+ let failRead=null,failWrite=null;
+ const area=store=>({get(key,cb){
+   if(store===session&&key===failRead){chrome.runtime.lastError={message:'synthetic storage failure'};try{cb({});}finally{chrome.runtime.lastError=null;}return;}
+   cb({[key]:store[key]});
+ },set(values,cb){
+   if(store===session&&failWrite&&Object.hasOwn(values,failWrite)){chrome.runtime.lastError={message:'synthetic storage failure'};try{cb();}finally{chrome.runtime.lastError=null;}return;}
+   Object.assign(store,values);cb();
+ }});
  const chrome={storage:{session:area(session),local:area(local)},runtime:{id:'synthetic-extension',onMessage:{addListener(fn){listeners.message=fn;}},onMessageExternal:{addListener(){}},getURL:p=>'extension:///'+p},tabs:{get(id,cb){cb({id,url,windowId:1});},sendMessage(id,request,options,cb){stopCalls.push({id,request,options});cb({stopped:true});},update(id,options,cb){focusCalls.push(['tab',id,options]);cb({id,url,windowId:1});},onRemoved:{addListener(fn){listeners.remove=fn;}}},windows:{update(id,options,cb){focusCalls.push(['window',id,options]);cb({id});}},notifications:{onClicked:{addListener(){}}}};
  const context=vm.createContext({chrome,URL,setTimeout,clearTimeout});
  for(const name of ['color','queue-publisher','automation-metadata','automation-registry','automation-intent','background'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),context);
@@ -90,8 +97,29 @@ test('background accepts only registered current automation reports',async()=>{
  assert.equal((await request('chat-signals-register',{automationScope:1})).automationRegistered,true);
  const intent=(action,scope=1,extra={})=>request('chat-signals-manual-intent/v1',{action,scope,...extra});
  assert.equal((await intent('read')).intent,'disarmed');
+ failWrite='chatSignalsManualIntentV1';
+ assert.equal((await intent('arm')).ok,false,'failed arm is not acknowledged');
+ assert.equal((await intent('read')).intent,'disarmed');
+ failWrite=null;
  assert.equal((await intent('arm')).intent,'await-manual');
  assert.equal(Object.keys(session.chatSignalsManualIntentV1[tabId]).length,2);
+ failRead='chatSignalsSessionAllocationsV1';
+ assert.equal((await intent('clear')).ok,false,'registration storage failure rejects operation');
+ failRead='chatSignalsManualIntentV1';
+ assert.equal((await intent('read')).ok,false,'intent storage read failure');
+ failRead=null;
+ failWrite='chatSignalsManualIntentV1';
+ assert.equal((await intent('clear')).ok,false,'failed clear is not acknowledged');
+ failWrite=null;
+ assert.equal((await intent('read')).intent,'await-manual','failed clear leaves stored record');
+ assert.equal(listeners.message({type:'chat-signals-manual-intent/v1',key:key(),documentToken:token,scope:1,action:'clear'},{id:'other',frameId:0,tab:{id:tabId,url},url},()=>{}),false,'foreign sender rejected');
+ assert.equal(listeners.message({type:'chat-signals-manual-intent/v1',key:key(),documentToken:token,scope:1,action:'clear'},{id:'synthetic-extension',frameId:1,tab:{id:tabId,url},url},()=>{}),false,'subframe rejected');
+ const second=(type,extra={})=>new Promise((resolve,reject)=>{
+   if(!listeners.message({type,key:key(),documentToken:'d'.repeat(32),...extra},{id:'synthetic-extension',frameId:0,tab:{id:8,url},url},resolve))reject(Error('message rejected'));
+ });
+ assert.equal((await second('chat-signals-register',{automationScope:1})).intent,'disarmed','duplicate tab never inherits intent');
+ assert.equal((await second('chat-signals-manual-intent/v1',{scope:1,action:'read'})).intent,'disarmed','duplicate tab isolated');
+
  assert.equal((await intent('arm',2)).ok,false,'wrong scope');
  assert.equal((await intent('arm',1,{documentToken:'b'.repeat(32)})).ok,false,'wrong document');
  assert.equal((await intent('arm',1,{epoch:2})).ok,false,'extra field');
@@ -117,6 +145,10 @@ test('background accepts only registered current automation reports',async()=>{
    if(!listeners.message({type:'chat-signals-dashboard-pause/v1'},{id:'synthetic-extension',url:'extension:///dashboard.html'},resolve))reject(Error('pause rejected'));
  });
  assert.equal(listeners.message({type:'chat-signals-dashboard-pause/v1'},{id:'synthetic-extension',url,tab:{id:tabId,url}},()=>{}),false,'content pause denied');
+ failWrite='chatSignalsManualIntentV1';
+ const failedPause=await pause();assert.equal(failedPause.intentCleared,false,'global pause reports storage failure');
+ assert.equal((await intent('read')).intent,'await-manual');
+ failWrite=null;stopCalls.length=0;
  const paused=await pause();assert.equal(paused.confirmed,1);assert.equal(paused.unconfirmed,0);
  assert.equal(paused.intentCleared,true);assert.equal((await intent('read')).intent,'disarmed');
  assert.equal(stopCalls.length,1);assert.equal(stopCalls[0].request.documentToken,token);
