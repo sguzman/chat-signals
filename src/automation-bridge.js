@@ -17,16 +17,18 @@
    const diagnosticActive=()=>diagnostics?.recording===true&&Date.now()-diagnostics.started<=1200000;
    function record(event,data){
      if(!diagnosticActive())return;
-     const payload=JSON.stringify({event,data});
-     if(payload.length>18000||diagnostics.last===payload)return;
-     diagnostics.last=payload;
-     const row={sequence:++diagnostics.sequence,elapsedSeconds:Math.max(0,Math.floor((Date.now()-diagnostics.started)/1000)),event,data};
-     if(diagnostics.events.length>=96){diagnostics.events.splice(16,1);diagnostics.dropped++;}
-     diagnostics.events.push(row);
+     try{
+       const payload=JSON.stringify(data);
+       if(payload.length>18000||diagnostics.last[event]===payload)return;
+       diagnostics.last[event]=payload;
+       const row={sequence:++diagnostics.sequence,elapsedSeconds:Math.max(0,Math.floor((Date.now()-diagnostics.started)/1000)),event,data};
+       if(diagnostics.events.length>=96){diagnostics.events.splice(16,1);diagnostics.dropped++;}
+       diagnostics.events.push(row);
+     }catch{/* diagnostic failure cannot alter startup */}
    }
    function beginDiagnostics(){
      if(disposed)return false;
-     diagnostics={started:Date.now(),recording:true,events:[],sequence:0,dropped:0,last:null};
+     diagnostics={started:Date.now(),recording:true,events:[],sequence:0,dropped:0,last:Object.create(null)};
      show();return true;
    }
    function exportDiagnostics(){
@@ -208,7 +210,7 @@
      // The renderer may replace a pending representation with the final
      // server-backed turn. Do not latch a provisional message ID.
      // Re-evaluate only against the exact current completed response.
-     const first=firstUserProof();
+     const first=firstUserProof(e.user);
      const registration=typeof owner.intentRegistration==='function'?owner.intentRegistration():'unavailable';
      if(!s.evidence.freshTerminal||!s.evidence.afterUser||!s.evidence.assistant||
        !first.id||first.id!==e.user||registration==='pending'){
@@ -218,7 +220,7 @@
      clearNewChatTimers();
      newChat=null;
      startWithIntent(prefs,{firstSubmission:true,completedFirst:true,verifyFirst:current=>{
-       const currentFirst=firstUserProof();
+       const currentFirst=firstUserProof(current.evidence.user);
        return Boolean(currentFirst.id&&currentFirst.id===current.evidence.user);
      }},registration==='registered');
    }
@@ -235,9 +237,9 @@
      observeFirstReply(s);
      return true;
    }
-   function firstUserProof(){
+   function firstUserProof(witness=null){
      const main=owner.live()?.main;
-     return typeof DOM.firstUserEvidence==='function'?DOM.firstUserEvidence(main,diagnosticActive()?data=>record('first-user-structure',data):null):
+     return typeof DOM.firstUserEvidence==='function'?DOM.firstUserEvidence(main,diagnosticActive()?data=>record('first-user-structure',data):null,witness):
        {kind:'unresolved',id:DOM.firstUser(main)};
    }
    function startAssignedNewChat(){
@@ -252,7 +254,7 @@
      if(s.evidence.epoch!==1){firstTurnPending('epoch');return;}
      if(!['submitted','generating','verifying','finished'].includes(s.evidence.phase)){cancelNewChat('new-chat-phase');return;}
      if(!s.evidence.user){firstTurnPending('user-identity');return;}
-     const first=firstUserProof();
+     const first=firstUserProof(s.evidence.user);
      // A route may be assigned before nested turn identifiers hydrate.
      // Keep the existing bounded deadline; absence is not a mismatch.
      // Never start unless a unique first user matches the live witness.
@@ -278,7 +280,7 @@
      // The first manual submission has already happened; arm against its
      // observed epoch-zero baseline only after acquiring the assigned lock.
      startWithIntent(prefs,{firstSubmission:true,verifyFirst:current=>{
-       const first=firstUserProof();return Boolean(first.id&&first.id===current.evidence.user);
+       const first=firstUserProof(current.evidence.user);return Boolean(first.id&&first.id===current.evidence.user);
      }},registration==='registered');
    }
    function provisionalRoute(url){
