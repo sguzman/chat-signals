@@ -36,7 +36,7 @@ async function suite(runtime,controller,core,eq){
     function live(){state={...state,epoch:2,revision:2,phase:'generating',historical:false,seenActivity:true,reason:'stop-visible',confidence:'observed',user:'u2',assistant:'a2'};r.wake();advance(now);}
     function nextManual(){draft='';state={...state,epoch:3,revision:4,user:'u3',assistant:'a3',phase:'generating',freshTerminal:false,confidence:'observed',reason:'stop-visible'};r.manual();r.wake();advance(now);}
     function finish(){state={...state,revision:3,phase:'finished',freshTerminal:true,reason:'fresh-assistant-terminal-action',confidence:'inferred'};r.wake();advance(now);}
-    return {r,advance,live,finish,nextManual,emitted,offers,lengthOffers,limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
+    return {r,advance,live,finish,nextManual,emitted,offers,lengthOffers,baseline:()=>({leaseKey,evidence:{...state}}),limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
       draft:()=>draft,edit:value=>{draft=value},attach:()=>{attachmentFree=false},disableSend:()=>{enabled=false},legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
       lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}}};
   }
@@ -101,6 +101,22 @@ async function suite(runtime,controller,core,eq){
   }
   for(const enabled of [true,false]){const f=fixture();f.r.start({rolloverOffer:enabled});f.live();f.limit();check(f.lengthOffers.length,enabled?1:0,'limit hook opt-in');check(f.r.snapshot().reason,'observer-limit','limit always stops');check(f.counts().clicks,0,'no limit send');}
   const noActivity=fixture();noActivity.r.start({rolloverOffer:true});noActivity.limit();check(noActivity.lengthOffers.length,0,'no active epoch');
+  const resumed=fixture();const baseline=resumed.baseline();
+  check(resumed.r.start({}, {manualBaseline:baseline}),false,'historical baseline cannot resume');
+  resumed.live();
+  check(resumed.r.start({}, {manualBaseline:baseline}),true,'fresh epoch may resume reminder');
+  resumed.finish();resumed.advance(4250);
+  check(resumed.r.snapshot().phase,'ready','restored reminder ready');
+  check(resumed.counts().inserts,0,'restored intent never inserts');
+  check(resumed.counts().clicks,0,'restored intent never submits');
+  resumed.r.stop();
+  const mismatch=fixture();const old=mismatch.baseline();mismatch.live();mismatch.navigate();
+  check(mismatch.r.start({}, {manualBaseline:old}),false,'changed route rejected');
+  const lateResume=fixture({defer:true});const before=lateResume.baseline();lateResume.live();
+  check(lateResume.r.start({}, {manualBaseline:before}),true,'fresh resume lock pending');
+  lateResume.r.stop();lateResume.lateLock();
+  check(lateResume.r.snapshot().phase,'stopped','late resume lock cannot rearm');
+  check(lateResume.counts().jobs,0,'no resumed timer after stop');
   return n;
 }
 test('runtime lease, timer and effect sequencing',async()=>{assert.ok(await suite(runtime,controller,core,assert.equal)>=40);});
