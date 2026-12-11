@@ -112,6 +112,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
     for(const scenario of [
       {label:'existing',initial:'/c/synthetic-existing',assigned:'/c/synthetic-existing'},
       {label:'regular-new',initial:'/',assigned:'/c/synthetic-assigned'},
+      {label:'nested-shell-new',initial:'/',assigned:'/c/synthetic-nested-shell',nestedShell:true},
       {label:'project-new',initial:'/g/g-p-synthetic/project',assigned:'/g/g-p-synthetic/c/synthetic-assigned'}
     ]){
       const firstPage=await context.newPage();
@@ -121,7 +122,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           '<form><div id="prompt-textarea" contenteditable="true" role="textbox" style="min-height:24px">Example prompt</div><button type="button" data-testid="send-button">Send</button></form></main></body></html>';
         await firstPage.route('https://chatgpt.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:markup}));
         await firstPage.goto('https://chatgpt.com'+scenario.initial);
-        await firstPage.evaluate(({assigned})=>{
+        await firstPage.evaluate(({assigned,nestedShell})=>{
           const fixture={shadow:null,sends:0,arms:0,clears:0,registration:null};
           window.__firstTurnFixture=fixture;
           const original=Element.prototype.attachShadow;
@@ -156,6 +157,11 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
             if(fixture.sends!==1)return;
             if(location.pathname!==assigned)history.pushState({},'',assigned);
             form.insertAdjacentHTML('beforebegin','<article data-turn-key="fresh-user"><div data-message-author-role="user" data-message-id="fresh-user">Example prompt</div></article><article data-turn-key="fresh-assistant"><div data-message-author-role="assistant" data-message-id="fresh-assistant"><div class="markdown"><p>Example reply</p></div></div></article>');
+            if(nestedShell){
+              const user=document.querySelector('[data-turn-key="fresh-user"]');
+              user.setAttribute('data-turn','user');
+              user.innerHTML='<div data-conversation-role="user"><div data-content-search-unit-key="synthetic-fresh:user">Example prompt</div></div>';
+            }
             editor.textContent='';send.disabled=true;
             const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop generating';form.append(stop);
             fixture.finish=()=>{
