@@ -61,7 +61,8 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
         const button=[...__hudFixture.shadow.querySelectorAll('button')].find(b=>b.textContent===label);
         const r=button.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
       },label);
-      const handle=await point('↔');
+      const handle=await hudPage.evaluate(()=>{const r=__hudFixture.shadow.querySelector('strong').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+      const expanded=await bounds();
       await hudPage.mouse.move(handle.x,handle.y);await hudPage.mouse.down();
       await hudPage.mouse.move(1,1,{steps:5});await hudPage.mouse.up();
       let rect=await bounds();
@@ -69,6 +70,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       const compact=await point('−');await hudPage.mouse.click(compact.x,compact.y);
       assert.equal(await hudPage.evaluate(()=>__hudFixture.shadow.getElementById('hud-details').hidden),true);
       assert.match(await hudPage.evaluate(()=>__hudFixture.shadow.getElementById('status').textContent),/0:42/);
+      const compactBounds=await bounds();assert.ok(compactBounds.bottom-compactBounds.top<=expanded.bottom-expanded.top,name+': compact HUD cannot grow taller');
       await hudPage.evaluate(()=>__hudFixture.shadow.getElementById('hud-move').focus());
       await hudPage.keyboard.press('ArrowRight');
       const moved=await bounds();assert.ok(moved.left>=rect.left+15,name+': keyboard moves focused handle');
@@ -87,12 +89,13 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       assert.deepEqual(await hudPage.evaluate(()=>__hudFixture.counters),{start:0,stop:1,write:0});
       assert.equal(await hudPage.locator('#synthetic-composer').inputValue(),'unchanged');
       const hidden=()=>hudPage.evaluate(()=>__hudFixture.shadow.getElementById('hud-panel').hidden);
+      const expand=await point('+');await hudPage.mouse.click(expand.x,expand.y);
       const dismiss=await point('×');await hudPage.mouse.click(dismiss.x,dismiss.y);
       assert.equal(await hidden(),false,name+': active HUD cannot be dismissed');
       await hudPage.evaluate(()=>__hudFixture.hud.update({phase:'idle',intentStatus:'disarmed'}));
       const idleDismiss=await point('×');await hudPage.mouse.click(idleDismiss.x,idleDismiss.y);
       assert.equal(await hidden(),true);
-      const restore=await point('Chat Signals');await hudPage.mouse.click(restore.x,restore.y);
+      const restore=await point('Restore HUD');await hudPage.mouse.click(restore.x,restore.y);
       assert.equal(await hidden(),false);
       const again=await point('×');await hudPage.mouse.click(again.x,again.y);
       assert.equal(await hidden(),true);
