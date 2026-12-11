@@ -8,6 +8,8 @@
   if(!root.ChatSignalsAutomationMetadata&&typeof importScripts==='function')importScripts('automation-metadata.js');
   if(!root.ChatSignalsAutomationRegistry&&typeof importScripts==='function')importScripts('automation-registry.js');
   if(typeof importScripts==='function'&&!root.ChatSignalsRolloverWorker)importScripts('rollover-checkpoint.js','rollover-evidence.js','rollover-navigation.js','rollover-broker.js','rollover-worker.js');
+  if(!root.ChatSignalsAutomationIntent&&typeof importScripts==='function')importScripts('automation-intent.js');
+  const intentPolicy=root.ChatSignalsAutomationIntent;
   const automationMetadata=root.ChatSignalsAutomationMetadata,automationRegistry=root.ChatSignalsAutomationRegistry;
   const colors=root.ChatSignalsColor;
   const queuePublisher=root.ChatSignalsQueuePublisher;
@@ -40,6 +42,42 @@
     fallback=data;
     if(!area)return Promise.resolve();
     return new Promise(resolve=>area.set({[KEY]:data},()=>resolve()));
+  }
+  // Separate strict session ledger: normal best-effort color/state writes
+  // cannot resurrect a cleared intent. Never fall back to page or local storage.
+  const INTENT_KEY='chatSignalsManualIntentV1';
+  async function readIntents(){
+    if(!area||!intentPolicy)throw Error('intent-unavailable');
+    return new Promise((resolve,reject)=>area.get(INTENT_KEY,data=>{
+      if(chrome.runtime.lastError){reject(Error('intent-read-failed'));return;}
+      const raw=data?.[INTENT_KEY];
+      if(raw!==undefined&&(!raw||typeof raw!=='object'||Array.isArray(raw))){reject(Error('intent-invalid'));return;}
+      resolve({...raw});
+    }));
+  }
+  async function writeIntents(ledger){
+    if(!area||!intentPolicy)throw Error('intent-unavailable');
+    return new Promise((resolve,reject)=>area.set({[INTENT_KEY]:ledger},()=>{
+      if(chrome.runtime.lastError)reject(Error('intent-write-failed'));else resolve();
+    }));
+  }
+  async function intentRequest(tabId,request){
+    const {type,...payload}=request;
+    const route=await liveRoute(tabId),identity=route&&colors.identity('https://chatgpt.com'+route);
+    const liveKey=identity?colors.hash(identity.key):null;
+    const slots=await get(),slot=slots[String(tabId)];
+    if(!slot||slot.key!==liveKey||slot.key!==payload.key||
+       slot.documentToken!==payload.documentToken||slot.automationScope!==payload.scope)return {ok:false};
+    const ledger=await readIntents(),id=String(tabId);
+    if(payload.action==='read'){
+      if(Object.keys(payload).length!==4)return {ok:false};
+      return {ok:true,intent:intentPolicy.view(ledger[id],liveKey)};
+    }
+    const result=intentPolicy.change({...slot,intent:ledger[id]},payload,liveKey);
+    if(!result.ok)return result;
+    if(result.intent)ledger[id]=result.intent;else delete ledger[id];
+    await writeIntents(ledger);
+    return {ok:true,intent:intentPolicy.view(result.intent,liveKey)};
   }
   const persistentArea=chrome.storage?.local;
   function getColorLedger(){
@@ -118,7 +156,9 @@
     slots[String(tabId)]={key,hex,documentToken,delivered,deliveredEvents,automationEvents,
       ...(scope!==null?{automationScope:scope}:{}),...(automation?{automation}:{})};
     await put(slots);
-    return {hex,restored,automationRegistered:scope!==null};
+    let intent='unavailable';
+    if(scope!==null&&intentPolicy)try{intent=intentPolicy.view((await readIntents())[String(tabId)],key);}catch{/* no intent authority */}
+    return {hex,restored,automationRegistered:scope!==null,intent};
   }
   async function saveState(tabId,key,documentToken,state){
     const slots=await get(),slot=slots[String(tabId)];
@@ -324,6 +364,8 @@
   // Include stale registered reports because freshness is not proof of inactivity.
   async function pauseRegistered(){
     const slots=await get(),rows=automationRegistry.list(slots,Date.now(),automationMetadata);
+    let intentCleared=true;
+    if(intentPolicy)try{await writeIntents({});}catch{intentCleared=false;}
     let confirmed=0,unconfirmed=0,changed=0;
     for(let i=0;i<rows.length;i+=8){
       await Promise.all(rows.slice(i,i+8).map(async row=>{
@@ -342,7 +384,7 @@
         if(ok)confirmed++;else unconfirmed++;
       }));
     }
-    return {ok:true,confirmed,unconfirmed,changed};
+    return {ok:true,confirmed,unconfirmed,changed,intentCleared};
   }
   // Dashboard endpoint is extension-page-only. Content scripts and other
   // extension pages may not enumerate the registry through this endpoint.
@@ -376,6 +418,10 @@
     if(rolloverWorker&&Object.values(root.ChatSignalsRolloverWorker.TYPES).includes(request.type)){
       if(sender.frameId!==undefined&&sender.frameId!==0)return false;
       serialize(()=>rolloverWorker.handle(tabId,request)).then(reply,()=>reply({ok:false}));return true;
+    }
+    if(request.type==='chat-signals-manual-intent/v1'){
+      if(!intentPolicy||sender.id!==chrome.runtime.id||sender.frameId!==0)return false;
+      serialize(()=>intentRequest(tabId,request)).then(reply,()=>reply({ok:false}));return true;
     }
     if(request.type==='chat-signals-register'){
       serialize(()=>register(tabId,request.key,request.documentToken,request.automationScope))
@@ -442,6 +488,12 @@
         delete slots[String(tabId)];
         await put(slots);
       }
+      if(intentPolicy)try{
+        const intents=await readIntents();
+        if(Object.prototype.hasOwnProperty.call(intents,String(tabId))){
+          delete intents[String(tabId)];await writeIntents(intents);
+        }
+      }catch{/* no live execution is restored; session end also clears */}
       const ledger=await getStateLedger();
       if(Object.prototype.hasOwnProperty.call(ledger,String(tabId))){
         delete ledger[String(tabId)];
