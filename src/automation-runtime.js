@@ -3,7 +3,7 @@
   'use strict';
   const active=new Set(['armed','active','settling','delay','waiting','inserting','ready']);
   const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
-  function create({controller,locks,read,blocks,composer,insert,legacy,update,alert,onContextLimit,onLengthLimit,leaseEvent,holdPromise=root.window?.Promise||Promise,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
+  function create({controller,locks,read,blocks,composer,insert,legacy,update,alert,onContextLimit,onLengthLimit,leaseEvent,reminderOnly=false,holdPromise=root.window?.Promise||Promise,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
     let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null,firstGuard=null;
     const view=()=>controller.snapshot();
     function render(){
@@ -147,7 +147,7 @@
         current.evidence.historical===false&&current.evidence.seenActivity===true&&
         ['submitted','generating','verifying','finished'].includes(current.evidence.phase);
       if(manualBaseline&&(firstSubmission||!freshManual(first))){stop('not-authorized');return false;}
-      prefs=manualBaseline?{...preferences,prepareDraft:false,rolloverOffer:false}:preferences;
+      prefs=manualBaseline||reminderOnly?{...preferences,prepareDraft:false,rolloverOffer:false}:preferences;
       const token=++generation;
       acquiring=true;render();
       let granted=false;
