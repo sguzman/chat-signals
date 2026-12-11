@@ -140,6 +140,7 @@ test('compact HUD keeps current status and Stop available without changing runti
  compact.events.click({isTrusted:false});assert.equal(details.hidden,false);
  compact.events.click({isTrusted:true});assert.equal(details.hidden,true);
  assert.equal(compact.attrs['aria-expanded'],'false');
+ assert.equal(button('×').hidden,true,'compact view omits dismiss control');
  assert.equal(compact.attrs['aria-label'],'Expand Chat Signals');
  assert.equal(stop.hidden,false);assert.equal(stop.disabled,false);
  assert.equal(start.disabled,true);
@@ -163,6 +164,11 @@ test('compact HUD keeps current status and Stop available without changing runti
  move.events.pointermove(event({clientX:1,clientY:1}));assert.equal(host.style.left,'662px');
  reset.events.click({isTrusted:false});assert.equal(host.style.left,'662px');
  reset.events.click({isTrusted:true});assert.equal(host.style.left,initial);
+ const title=walk(shadow,n=>n.tag==='strong');
+ title.events.pointerdown(event());assert.equal(title.capture,1);
+ title.events.pointermove(event({clientX:600,clientY:300}));assert.equal(host.style.left,'558px');assert.equal(host.style.top,'284px');
+ title.events.pointerup(event());assert.equal(title.capture,null);
+ reset.events.click({isTrusted:true});
  let prevented=0;const key=(key,extra={})=>({isTrusted:true,type:'keydown',key,composedPath:()=>[host],stopImmediatePropagation(){},preventDefault(){prevented++;},...extra});
  shadow.activeElement=stop;listeners.keydown(key('ArrowLeft'));assert.equal(host.style.left,initial);assert.equal(prevented,0);
  shadow.activeElement=move;listeners.keydown(key('ArrowLeft'));assert.equal(host.style.left,'642px');assert.equal(prevented,1);
@@ -170,13 +176,14 @@ test('compact HUD keeps current status and Stop available without changing runti
  listeners.keydown(key('Home'));assert.equal(host.style.left,initial);assert.equal(host.style.top,'384px');
  win.innerWidth=400;win.innerHeight=300;listeners.resize();assert.equal(host.style.left,'58px');assert.equal(host.style.top,'8px');
  assert.equal(starts,0);assert.equal(stops,1);assert.equal(writes,0,'movement cannot change run or storage');
- const dismiss=button('×'),restore=button('Chat Signals'),section=walk(shadow,n=>n.id==='hud-panel');
+ const dismiss=button('×'),restore=button('Restore HUD'),section=walk(shadow,n=>n.id==='hud-panel');
  assert.equal(dismiss.disabled,true,'active run cannot hide Stop');
  dismiss.events.click({isTrusted:true});assert.equal(section.hidden,false);
  instance.update({phase:'idle',intentStatus:'await-manual'});assert.equal(dismiss.disabled,true,'saved intent cannot hide Stop');
  instance.update({phase:'idle',intentStatus:'disarmed'});assert.equal(dismiss.disabled,false);
  dismiss.events.click({isTrusted:false});assert.equal(section.hidden,false);
  dismiss.events.click({isTrusted:true});assert.equal(section.hidden,true);assert.equal(restore.hidden,false);assert.equal(restore.focused,true);
+ assert.equal(host.style.top,'56px','restore has independent bottom-right anchor');
  restore.events.click({isTrusted:false});assert.equal(section.hidden,true);
  restore.events.click({isTrusted:true});assert.equal(section.hidden,false);assert.equal(restore.hidden,true);assert.equal(dismiss.focused,true);
  dismiss.events.click({isTrusted:true});assert.equal(section.hidden,true);
