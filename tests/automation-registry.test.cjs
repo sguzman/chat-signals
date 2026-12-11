@@ -77,17 +77,26 @@ test('background accepts only registered current automation reports',async()=>{
  const area=store=>({get(key,cb){cb({[key]:store[key]});},set(values,cb){Object.assign(store,values);cb();}});
  const chrome={storage:{session:area(session),local:area(local)},runtime:{id:'synthetic-extension',onMessage:{addListener(fn){listeners.message=fn;}},onMessageExternal:{addListener(){}},getURL:p=>'extension:///'+p},tabs:{get(id,cb){cb({id,url,windowId:1});},sendMessage(id,request,options,cb){stopCalls.push({id,request,options});cb({stopped:true});},update(id,options,cb){focusCalls.push(['tab',id,options]);cb({id,url,windowId:1});},onRemoved:{addListener(fn){listeners.remove=fn;}}},windows:{update(id,options,cb){focusCalls.push(['window',id,options]);cb({id});}},notifications:{onClicked:{addListener(){}}}};
  const context=vm.createContext({chrome,URL,setTimeout,clearTimeout});
- for(const name of ['color','queue-publisher','automation-metadata','automation-registry','background'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),context);
+ for(const name of ['color','queue-publisher','automation-metadata','automation-registry','automation-intent','background'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),context);
  const color=context.ChatSignalsColor,token='a'.repeat(32),tabId=7;
  const key=()=>color.hash(color.identity(url).key);
  const request=(type,extra={})=>new Promise((resolve,reject)=>{
-   if(!listeners.message({type,key:key(),documentToken:token,...extra},{tab:{id:tabId,url},url},resolve))reject(Error('message rejected'));
+   if(!listeners.message({type,key:key(),documentToken:token,...extra},{id:'synthetic-extension',frameId:0,tab:{id:tabId,url},url},resolve))reject(Error('message rejected'));
  });
  const wire=(scope,sequence,view={phase:'armed',count:0,max:30})=>metadata.project(view,{scope,sequence,now:Date.now()});
  const send=(state,extra={})=>request(metadata.INTERNAL,{state,...extra});
  const slot=()=>session.chatSignalsSessionAllocationsV1?.[String(tabId)];
  assert.equal((await send(wire(1,1))).saved,false,'unregistered');
  assert.equal((await request('chat-signals-register',{automationScope:1})).automationRegistered,true);
+ const intent=(action,scope=1,extra={})=>request('chat-signals-manual-intent/v1',{action,scope,...extra});
+ assert.equal((await intent('read')).intent,'disarmed');
+ assert.equal((await intent('arm')).intent,'await-manual');
+ assert.equal(Object.keys(session.chatSignalsManualIntentV1[tabId]).length,2);
+ assert.equal((await intent('arm',2)).ok,false,'wrong scope');
+ assert.equal((await intent('arm',1,{documentToken:'b'.repeat(32)})).ok,false,'wrong document');
+ assert.equal((await intent('arm',1,{epoch:2})).ok,false,'extra field');
+ assert.equal((await request('chat-signals-register',{automationScope:1})).intent,'await-manual');
+
  assert.equal((await send(wire(1,1))).saved,true,'registered');
  assert.equal(slot().automation.state.phase,'armed');
  const list=()=>new Promise((resolve,reject)=>{
@@ -109,26 +118,31 @@ test('background accepts only registered current automation reports',async()=>{
  });
  assert.equal(listeners.message({type:'chat-signals-dashboard-pause/v1'},{id:'synthetic-extension',url,tab:{id:tabId,url}},()=>{}),false,'content pause denied');
  const paused=await pause();assert.equal(paused.confirmed,1);assert.equal(paused.unconfirmed,0);
+ assert.equal(paused.intentCleared,true);assert.equal((await intent('read')).intent,'disarmed');
  assert.equal(stopCalls.length,1);assert.equal(stopCalls[0].request.documentToken,token);
  assert.equal(stopCalls[0].request.scope,1);assert.equal(stopCalls[0].options.frameId,0);
  assert.equal((await send(wire(1,1))).saved,false,'duplicate');
  assert.equal((await send(wire(2,1))).saved,false,'unregistered scope');
  assert.equal((await send(wire(1,2),{documentToken:'b'.repeat(32)})).saved,false,'wrong document');
+ assert.equal((await intent('arm')).intent,'await-manual');
  const oldKey=key();url='https://chatgpt.com/c/synthetic-other';
  assert.equal((await list()).rows.length,0,'dashboard omits changed route before registration');
  assert.equal((await focus(tabId,oldKey)).ok,false,'changed route denied');
  assert.equal(focusCalls.length,2,'no activation on mismatch');
+ assert.equal((await intent('read')).ok,false,'unregistered route');
  assert.equal((await pause()).changed,1,'changed route skipped');assert.equal(stopCalls.length,1,'no stop of changed route');
  assert.equal((await send(wire(1,2),{key:oldKey})).saved,false,'browser route mismatch');
- await request('chat-signals-register',{automationScope:2});
+ assert.equal((await request('chat-signals-register',{automationScope:2})).intent,'disarmed','global pause clears suspended intent');
+ assert.equal((await intent('arm',2)).intent,'await-manual');
  assert.equal(slot().automation,undefined,'new route clears report');
  assert.equal((await send(wire(2,1,{phase:'idle'}))).saved,true,'new scope idle');
  assert.equal((await request('chat-signals-register',{automationScope:1})).automationRegistered,false,'old registration rejected');
  assert.equal(slot().automation.state.scope,2);
- await request('chat-signals-register',{automationScope:1,documentToken:'c'.repeat(32)});
+ assert.equal((await request('chat-signals-register',{automationScope:1,documentToken:'c'.repeat(32)})).intent,'await-manual','reload retains intent only');
+ assert.equal((await intent('clear',2)).ok,false,'old document cannot clear');
  assert.equal(slot().automation,undefined,'new document clears report');
  assert.equal((await send(wire(2,2))).saved,false,'old document update rejected');
  listeners.remove(tabId);
  // A queued message is a serialization barrier after removal.
- await send(wire(2,3));assert.equal(slot(),undefined,'closed tab cleanup');
+ await send(wire(2,3));assert.equal(slot(),undefined,'closed tab cleanup');assert.equal(session.chatSignalsManualIntentV1[tabId],undefined,'closed tab intent cleanup');
 });
