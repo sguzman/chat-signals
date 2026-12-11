@@ -115,7 +115,7 @@
   }
   // Mount is explicit. No content script invokes this until the engine exists.
   // All callbacks are local extension functions; no page events carry authority.
-  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText,onMessageJump,onStickyCopy,onTextAttachment}){
+  async function mount({document:doc,store,onStart,onStop,onPrepareCheckpoint,onOpenDestination,onClaimReview,onReviewText,onMessageJump,onStickyCopy,onTextAttachment,onBeginDiagnostics,onExportDiagnostics}){
     const settings=root.ChatSignalsAutomationSettings;
     if(!settings||!doc?.body||doc.getElementById(ID))return null;
     const win=doc.defaultView;
@@ -143,6 +143,11 @@
     up.type=down.type='button';
     const stickyCopy=add(details,'button','Copy visible block');stickyCopy.type='button';stickyCopy.hidden=true;
     const textAttachment=add(details,'button','Attach clipboard as .txt');textAttachment.type='button';textAttachment.hidden=true;
+    const diagnosticPanel=add(details,'div');diagnosticPanel.hidden=typeof onBeginDiagnostics!=='function'||typeof onExportDiagnostics!=='function';
+    const recordDiagnostic=add(diagnosticPanel,'button','Record diagnostics'),downloadDiagnostic=add(diagnosticPanel,'button','Download diagnostics');
+    recordDiagnostic.type=downloadDiagnostic.type='button';downloadDiagnostic.disabled=true;
+    const diagnosticInfo=add(diagnosticPanel,'small','Local structural report only. No messages, URLs or raw identifiers.');
+    let diagnosticURL=null,diagnosticTimer=null;
     const notice=add(details,'div');notice.id='notice';notice.setAttribute('role','status');
     const guidance=add(details,'small');guidance.id='recovery-guidance';guidance.hidden=true;
     const handoff=add(details,'small');handoff.hidden=true;
@@ -192,6 +197,26 @@
     // Local UI changes (including an expanded checkpoint preview) may
     // change height without a runtime publication or window resize.
     function feedback(element,message){element.textContent=message;fitPosition();}
+    function releaseDiagnosticURL(){
+      if(diagnosticTimer!==null){win.clearTimeout(diagnosticTimer);diagnosticTimer=null;}
+      if(diagnosticURL!==null){win.URL.revokeObjectURL(diagnosticURL);diagnosticURL=null;}
+    }
+    recordDiagnostic.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||diagnosticPanel.hidden)return;
+      try{if(onBeginDiagnostics()!==true)return;downloadDiagnostic.disabled=false;feedback(diagnosticInfo,'Recording local structural events. Use Start and submit manually, then download.');}
+      catch{feedback(diagnosticInfo,'Diagnostics could not start.');}
+    });
+    downloadDiagnostic.addEventListener('click',e=>{
+      if(!e.isTrusted||disposed||diagnosticPanel.hidden||downloadDiagnostic.disabled)return;
+      try{
+        const report=onExportDiagnostics();if(typeof report!=='string'||!report||report.length>2000000)throw Error('report unavailable');
+        releaseDiagnosticURL();diagnosticURL=win.URL.createObjectURL(new win.Blob([report],{type:'application/json'}));
+        const link=add(diagnosticPanel,'a');link.href=diagnosticURL;link.download='chat-signals-diagnostics.json';
+        try{link.click();}finally{link.remove();}
+        diagnosticTimer=win.setTimeout(releaseDiagnosticURL,10000);
+        feedback(diagnosticInfo,'Report download requested. Recording stopped.');
+      }catch{releaseDiagnosticURL();feedback(diagnosticInfo,'Download unavailable.');}
+    });
     function endDrag(){
       const previous=drag;drag=null;
       if(previous)try{if(previous.handle.hasPointerCapture(previous.id))previous.handle.releasePointerCapture(previous.id);}catch{/* capture already lost */}
@@ -427,7 +452,7 @@
     win.addEventListener('resize',fitPosition);
     doc.body.append(host);syncInputs();render();
     const dispose=()=>{
-      if(disposed)return;endDrag();disposed=true;clearCheckpoint();received.value='';
+      if(disposed)return;endDrag();releaseDiagnosticURL();disposed=true;clearCheckpoint();received.value='';
       win.removeEventListener('resize',fitPosition);
       for(const type of ['keydown','keypress','keyup'])win.removeEventListener(type,keyGuard,true);
       win.removeEventListener('pagehide',dispose);host.remove();
