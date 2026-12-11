@@ -28,8 +28,8 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | ID | Deliverable | State |
 | --- | --- | --- |
 | A01 | Baseline, native parity audit and durable roadmap | Complete |
-| A02 | Reasoning footer and recommendation parity; attachment marker regression | In progress: advisory and narrow file-card support implemented |
-| A03 | Persistent armed intent with safe pause/resume | Pending |
+| A02 | Reasoning footer and recommendation parity; attachment marker regression | Advisory/attachment automated gates passed; selector actuation deferred, live QA pending |
+| A03 | Persistent armed intent with safe pause/resume | In progress: isolated intent policy and tests |
 | A04 | HUD usability parity | Pending |
 | A05 | First-turn detection and diagnostics regression | Pending |
 | A06 | Exact candidate checks and batched authenticated spare-profile QA | Pending |
@@ -59,7 +59,7 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 
 ## Verification and handoff
 
-Use synthetic fixtures and pinned CI; do not publish private inputs. Test no submission, read-only behavior, nonempty drafts, attachments, cancellation, reload, route changes, locks, provider isolation, stale/duplicate reviews, explicit transfer approval, and no content persistence. Reviewer output is untrusted advisory text, not a command, authorization marker, or source of automation state. No changes to browser behavior in this documentation checkpoint. Next: finish A02 using the checkpoint below. Read AGENTS.md and applicable state/architecture docs before altering detection. Update this file with exact commit, test and QA evidence at each milestone. Existing manual-first roadmap and QA remain authoritative for historical gates; latest exact-commit CI corrects their older pending-CI notes.
+Use synthetic fixtures and pinned CI; do not publish private inputs. Test no submission, read-only behavior, nonempty drafts, attachments, cancellation, reload, route changes, locks, provider isolation, stale/duplicate reviews, explicit transfer approval, and no content persistence. Reviewer output is untrusted advisory text, not a command, authorization marker, or source of automation state. No changes to browser behavior in this documentation checkpoint. Next: A03 background integration using the checkpoint below; A02 selector actuation remains explicitly open. Read AGENTS.md and applicable state/architecture docs before altering detection. Update this file with exact commit, test and QA evidence at each milestone. Existing manual-first roadmap and QA remain authoritative for historical gates; latest exact-commit CI corrects their older pending-CI notes.
 
 
 ### A02 checkpoint
@@ -76,3 +76,12 @@ Use synthetic fixtures and pinned CI; do not publish private inputs. Test no sub
 - Added read-only native reasoning selection verification: 8aba11f, a4da56c, b75bbfc, f5d4805, 9ebad2b. Only a unique visible enabled reasoning button within the unique active composer is eligible; only exact Medium/High values are recognized. Ready HUD reports match, mismatch or unverified; KEEP leaves selection alone. No control clicks, focus changes or submission, and no new permissions or retained effort history. Selection is advisory and checked during existing Ready HUD updates, not a new timer.
 - Isolated HUD harness: 106 assertions passed; all five changes read back exactly; eight additional disposable-browser assertions authored, not yet executed in this checkpoint. Browser syntax checked. Automated selection parity remains open; do not claim live verification of the native selector. The historical standalone implementation is unchanged.
 - Next: review the newest exact CI, then resolve whether selector actuation can be provided within the approved manual-first constraints. Batch live acceptance at A06. No production deployment.
+
+
+### A02 automated gate result and A03 foundation
+
+All three workflows passed at 63a684a, 9ebad2b and 2734d54 (latest runs: checks 48705423695, manifest 48705423761, browser 48705423744). Advisory recommendation and selection verification plus narrow attachment support are verified in synthetic CI, not authenticated Firefox. Automatic reasoning selector actuation is not implemented; preserve advisory manual selection and evaluate supported options separately without delaying independent A03 work. No claim of full Tampermonkey parity.
+
+A03 policy foundation: src/automation-intent.js (7c52be2), tests/automation-intent.test.cjs (b7ca2e9), 37 isolated assertions passed, exact commit readback verified. Record is only version and hashed conversation key, one per browser tab's extension session. No raw URL, transcript, document token, epoch, timer, lease, draft or prior completion is persisted in the intent. A matching route returns await-manual, another route returns suspended; no record can restore run authority. Explicit arm/clear requests require current registered key, document token, scope and browser-owned live route. Stale caller, cross-route arm and unknown fields rejected. Clearing the tab intent also clears suspended intent. No manifest/background/bridge integration yet; no executable browser behavior changed.
+
+Next: wire the policy into the serialized browser-owned session registry; validate senders and live routes, preserve intent on registration replacement, clear on explicit Stop and global pause, remove on tab close. Test navigation and reload, stale document/scope, duplicate tab and storage failure. Only an explicitly observed fresh manual turn can begin a new live monitored cycle; never use restored intent as permission to adopt historical work, prepare a draft or submit a prompt. Keep intent presentation distinct from lease/active state. Batch live acceptance at A06. Full Node and browser CI for the new foundation pending.
