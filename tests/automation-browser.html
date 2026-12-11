@@ -87,6 +87,25 @@ try{
  body.querySelector('[title]').textContent='other…';
  eq(parse(owner).kind,'stop','unrelated truncated filename rejected');
 
+ eq(dom.reasoningSelection(document),null,'no native reasoning control');
+ const effort=document.createElement('button');
+ effort.type='button';effort.dataset.composerNavigationTarget='reasoning';
+ effort.dataset.selectedReasoningEffort='medium';effort.setAttribute('aria-haspopup','menu');effort.textContent='Reasoning';
+ main.querySelector('form').append(effort);
+ let effortClicks=0;effort.addEventListener('click',()=>effortClicks++);
+ eq(dom.reasoningSelection(document),'MEDIUM','recognized Medium setting');
+ effort.dataset.selectedReasoningEffort='high';
+ eq(dom.reasoningSelection(document),'HIGH','recognized High setting');
+ effort.dataset.selectedReasoningEffort='extra-high';
+ eq(dom.reasoningSelection(document),null,'unsupported effort not guessed');
+ effort.dataset.selectedReasoningEffort='high';effort.disabled=true;
+ eq(dom.reasoningSelection(document),null,'disabled control');
+ effort.disabled=false;
+ const duplicateEffort=effort.cloneNode(true);main.querySelector('form').append(duplicateEffort);
+ eq(dom.reasoningSelection(document),null,'duplicate effort controls');
+ duplicateEffort.remove();effort.hidden=true;
+ eq(dom.reasoningSelection(document),null,'hidden effort control');
+ effort.hidden=false;eq(effortClicks,0,'no reasoning control interaction');effort.remove();
  eq(composer().empty,true,'empty editor');
  eq(composer().attachmentFree,true,'attach launcher is not an attachment');
  let editor=composer().editor;
