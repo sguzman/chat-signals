@@ -1,8 +1,8 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
-## Frozen candidate
+## Rejected candidate (historical)
 
-Test the exact unsigned candidate **2ee6464802b8630d692546920485cced335f696d**, not a moving main branch. All three exact-commit workflows passed: [Node checks](https://github.com/sguzman/chat-signals/actions/runs/48806588285), [manifest](https://github.com/sguzman/chat-signals/actions/runs/48806588195), [browser and installed extension](https://github.com/sguzman/chat-signals/actions/runs/48806588276). The latter reports successful staging and upload of [chat-signals-0.5.0-qa-2ee6464802b8](https://github.com/sguzman/chat-signals/actions/runs/48806588276/artifacts/16532089299), 92157 bytes, artifact 16532089299. Artifact metadata/upload verified; archive bytes have not been independently inspected.
+The exact unsigned candidate **2ee6464802b8630d692546920485cced335f696d** was installed in live QA but rejected on Q02/Q11/Q12. Do not retest it. The next candidate will be frozen after exact CI. All three exact-commit workflows passed: [Node checks](https://github.com/sguzman/chat-signals/actions/runs/48806588285), [manifest](https://github.com/sguzman/chat-signals/actions/runs/48806588195), [browser and installed extension](https://github.com/sguzman/chat-signals/actions/runs/48806588276). The latter reports successful staging and upload of [chat-signals-0.5.0-qa-2ee6464802b8](https://github.com/sguzman/chat-signals/actions/runs/48806588276/artifacts/16532089299), 92157 bytes, artifact 16532089299. Artifact metadata/upload verified; archive bytes have not been independently inspected.
 
 ## Installation (disposable profile only)
 
@@ -39,3 +39,7 @@ Stop immediately if anything submits unexpectedly. Report IDs with PASS/FAIL/SKI
 ## After testing
 
 Remove the temporary add-on or close the QA profile. Do not retire the standalone script or install this candidate in the normal profile until a separate explicit acceptance decision. A06 remains human-QA pending.
+
+## Live QA result and focused retest
+
+Installation/HUD appearance passed. Q11: dedicated handle works; compact view grew vertically. Q12: restore inaccessible. Q02: stopped at first-user identity check before response completed. Correct response footer observed, but continuation did not reach Ready. Remaining tests not established. No additional screenshots required. Retest these three failures only after a replacement exact-commit artifact is verified; all other acceptance items remain pending. Report fixed diagnostic label and whether Ready appeared, not raw page source or conversation details.
