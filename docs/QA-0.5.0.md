@@ -1,16 +1,41 @@
-# Chat Signals 0.5.0 — manual-first acceptance
+# Chat Signals 0.5.0 — A06 manual-first acceptance
 
-Use a spare Firefox profile and disposable conversations. Disable duplicate legacy HUDs only in that profile. Download the candidate ZIP from the successful exact-commit Synthetic browser smoke workflow, or archive the exact checkout with `git archive --format=zip --output=chat-signals-0.5.0.zip HEAD manifest.json dashboard.html src icons LICENSE`. Verify with `unzip -t`. Load temporarily via `about:debugging#/runtime/this-firefox`. No signing or production installation required.
+## Frozen candidate
 
-| Test | Expected |
-|---|---|
-| Arm and manually submit a fresh prompt requesting a final CONTINUE marker | Countdown in HUD and title; Ready after deadline; optional unsent continue draft; no submission until user clicks Send |
-| Disable draft preparation | Ready reminder without composer mutation |
-| Existing draft or attachment | Preserve content; no automatic submission; reminder-only or conservative cancellation on manual interaction |
-| WAITING marker | Countdown derived from deadline; Ready at expiry |
-| Stop, reload, navigate, terminal marker | No automatic restart or submission; reminder clears |
-| Two tabs of same conversation | Exclusive ownership; no cross-tab draft mutation |
-| Existing chat and fresh unassigned chat | Verify first manual prompt and subsequent Ready; report failures separately |
-| Background completion and title changes | Existing emoji, favicon and notifications remain correct; countdown is independent |
+Test the exact unsigned candidate **2ee6464802b8630d692546920485cced335f696d**, not a moving main branch. All three exact-commit workflows passed: [Node checks](https://github.com/sguzman/chat-signals/actions/runs/48806588285), [manifest](https://github.com/sguzman/chat-signals/actions/runs/48806588195), [browser and installed extension](https://github.com/sguzman/chat-signals/actions/runs/48806588276). The latter reports successful staging and upload of [chat-signals-0.5.0-qa-2ee6464802b8](https://github.com/sguzman/chat-signals/actions/runs/48806588276/artifacts/16532089299), 92157 bytes, artifact 16532089299. Artifact metadata/upload verified; archive bytes have not been independently inspected.
 
-Stop immediately on any unintended submission. Report PASS/FAIL per row with neutral symptoms only. Synthetic CI does not establish authenticated behavior. Historical first-turn issue remains unverified.
+## Installation (disposable profile only)
+
+1. Open Firefox Profile Manager with `about:profiles`, create a separate Chat Signals QA profile, and launch that profile. Keep the normal browser and installed legacy scripts unchanged.
+2. Download the linked artifact ZIP while signed into GitHub. Use `unzip -t` on the ZIP before use. If unavailable, archive the exact checkout: `git archive --format=zip --output=chat-signals-0.5.0-qa.zip 2ee6464802b8630d692546920485cced335f696d manifest.json dashboard.html src icons LICENSE`.
+3. In the spare profile, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, select the downloaded ZIP (or extract it and select manifest.json). No signing, permanent installation, or normal-profile change.
+4. Use disposable test chats and normal manual submission only. Do not reuse a sensitive conversation. Disable duplicate legacy HUDs only in this QA profile.
+
+## Batched test matrix
+
+Mark PASS, FAIL, or SKIP; no private chat content or screenshots are required. A failure is not a request to retry automatically.
+
+| ID | Manual test | Expected |
+|---|---|---|
+| Q01 | Start in an existing chat; manually send a benign prompt asking for a standalone final CONTINUE marker | Fresh response verified; countdown, then Ready; default unsent continue draft only; no submission without user action |
+| Q02 | Start on a new regular chat landing, manually send first prompt | Assigned conversation owns the first response; Ready; no stale replay |
+| Q03 | Repeat on a new project chat landing | Same project scope, fresh first response, Ready |
+| Q04 | Turn off Prepare unsent continue draft; repeat a manual follow-up | Ready reminder, no composer change |
+| Q05 | Leave an existing draft or attachment while waiting | Preserve content; conservative cancellation or reminder-only |
+| Q06 | Request valid final reasoning HIGH/MEDIUM/KEEP markers before CONTINUE, one per test | Advisory recommendation only; verify selected effort yourself; unknown selection may be unverified, no automatic reasoning control interaction |
+| Q07 | Request WAITING: 10s final marker in the required bracket format | Countdown follows deadline, then manual Ready; no retry/send |
+| Q08 | Request ALL_DONE, QA_REQUIRED, or INPUT_REQUIRED | No further continuation; explicit Stop clears saved intent |
+| Q09 | Arm, reload same tab; observe before any new manual prompt; then submit fresh prompt manually | No stale replay or draft insertion on reload; saved intent may resume reminder-only on fresh trusted turn; no persistence promise across browser restart |
+| Q10 | Open duplicate tab and try Start while original owns lock; navigate away; use dashboard pause | Exclusive lock; no cross-tab composer mutation; pause/Stop wins |
+| Q11 | Drag HUD near viewport edges; arrow keys and Home on move handle; resize; collapse and expand during countdown | Bounds respected, countdown and Stop visible; no runtime changes |
+| Q12 | Dismiss idle/disarmed HUD; restore via Chat Signals button; attempt dismissal while active or saved intent requires Stop | Reversible when safe; cannot hide Stop; no automatic rearm |
+| Q13 | Opt in to context handoff in disposable project; request CONTEXT_LIMIT; prepare a neutral checkpoint; expand preview and inspect controls | Entire HUD accessible or scrollable, no offscreen trap; source preserved, optional explicitly approved project navigation and review only, no submission |
+| Q14 | Background completion, favicon, title and notification settings | Independent state/identity signals and correct unread behavior |
+
+For Q01–Q03, a sample manually typed prompt is: `Reply with a short greeting, then put [[REASONING: KEEP]] on its own line and [[CONTINUE]] on the final line. This is a disposable manual-reminder test.` Only submit by hand. For the terminal and WAITING tests, substitute the requested final marker.
+
+Stop immediately if anything submits unexpectedly. Report IDs with PASS/FAIL/SKIP and neutral symptoms only. No need to run tests on live private work. A02 selector actuation remains explicitly deferred; the advisory behavior is what is under test. Synthetic acceptance is not authenticated acceptance.
+
+## After testing
+
+Remove the temporary add-on or close the QA profile. Do not retire the standalone script or install this candidate in the normal profile until a separate explicit acceptance decision. A06 remains human-QA pending.
