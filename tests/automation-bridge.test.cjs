@@ -197,7 +197,7 @@ test('first-turn uncertainty preserves the narrow assignment gates and times out
  globalThis.ChatSignalsRolloverNavigation={};
  globalThis.ChatSignalsRolloverEvidence={scopeFromURL:url=>url.includes('synthetic-foreign')?{kind:'project',scope:'other'}:{kind:'chat',scope:null},create:()=>({clear(){}})};
  try{
-   for(const scenario of ['unseen','foreign-scope','live-snapshot','notice','historical','epoch','user-identity','first-user-missing','first-user-unresolved','first-user-ambiguous','first-user-mismatch','phase','registration']){
+   for(const scenario of ['unseen','foreign-scope','live-snapshot','notice','historical','epoch','user-identity','first-user-missing','first-user-unresolved','first-user-ambiguous','first-user-role-budget','first-user-explicit-conflict','first-user-same-turn-conflict','first-user-separate-turns','first-user-mismatch','phase','registration']){
      let handlers,view,starts=0,writes=0,live=null,serial=0;
      const timers=new Map(),editor={},send={},main={querySelector:()=>null};
      const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
@@ -208,7 +208,7 @@ test('first-turn uncertainty preserves the narrow assignment gates and times out
      const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,
        DOM:{mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),
          pair:()=>({user:scenario==='user-identity'?null:'u1',assistant:null,afterUser:false,body:null}),
-         firstUserEvidence:()=>scenario.startsWith('first-user-')&&scenario!=='first-user-mismatch'?{kind:scenario.slice('first-user-'.length),id:null}:{kind:'unique',id:scenario==='first-user-mismatch'?'u-other':'u1'}},
+         firstUserEvidence:()=>scenario.startsWith('first-user-')&&scenario!=='first-user-mismatch'?{kind:['first-user-role-budget','first-user-explicit-conflict','first-user-same-turn-conflict','first-user-separate-turns'].includes(scenario)?'ambiguous':scenario.slice('first-user-'.length),id:null,detail:scenario.slice('first-user-'.length)}:{kind:'unique',id:scenario==='first-user-mismatch'?'u-other':'u1'}},
        Controller:{create:()=>({})},Core:{},
        Runtime:{create:()=>({start(){starts++;return true;},stop(){},wake(){},dispose(){}})},
        HUD:{mount:async x=>{handlers=x;return {update:v=>{view=v},dispose(){}}}},
