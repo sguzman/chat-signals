@@ -203,3 +203,11 @@ test('compact HUD keeps current status and Stop available without changing runti
  assert.equal(host.style.top,'384px','preview shrink restores default anchor');
  instance.dispose();assert.equal(host.removed,true);assert.equal(listeners.resize,undefined);assert.equal(listeners.keydown,undefined);
 });
+
+
+test('first-reply review status does not claim continuation readiness',()=>{
+ const watching=hud.presentation({phase:'armed',newChat:true,newChatAssigned:true,newChatReviewOnly:true,count:0,max:30},false);
+ assert.equal(watching.detail,'Watching first reply — read-only; identity ambiguous');assert.equal(watching.canStart,false);assert.equal(watching.canStop,true);
+ const complete=hud.presentation({phase:'stopped',reason:'first-reply-review-complete'},false);
+ assert.equal(complete.detail,'First reply finished — review manually');assert.equal(complete.canStart,true);assert.equal(complete.active,false);assert.ok(complete.guidance.includes('No marker was acted on'));
+});
