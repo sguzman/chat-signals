@@ -30,9 +30,9 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | A01 | Baseline, native parity audit and durable roadmap | Complete |
 | A02 | Reasoning footer and recommendation parity; attachment marker regression | Advisory/attachment automated gates passed; selector actuation deferred, live QA pending |
 | A03 | Persistent armed intent with safe pause/resume | Implemented; automated gates passed; reminder-only restore, live QA at A06 |
-| A04 | HUD usability parity | Automated gates passed; live QA at A06 |
-| A05 | First-turn detection and diagnostics regression | Automated gates passed; live QA at A06 |
-| A06 | Exact candidate checks and batched authenticated spare-profile QA | Frozen candidate 2ee6464; human QA required |
+| A04 | HUD usability parity | Live QA found compact/restore defects; remediation awaiting CI |
+| A05 | First-turn detection and diagnostics regression | Live first-user verification failed; remediation awaiting CI |
+| A06 | Exact candidate checks and batched authenticated spare-profile QA | Candidate 2ee6464 failed partial live QA; retest only after new exact CI |
 | A07 | Reproducible packaging and signed-install candidate; signing requires user action if needed | Pending |
 | B01 | Provider contract and isolated ChatGPT adapter, unchanged semantics | Pending |
 | B02 | Gemini identity and route scoping | Pending |
@@ -147,3 +147,11 @@ Exact 7349078 Node and manifest gates passed (48805095076, 48805094999); browser
 ### A04/A05 automated acceptance and A06 frozen candidate
 
 All three exact-commit workflows at 2ee6464 passed (Node 48806588285, manifest 48806588195, browser 48806588276). Browser job 150058505021 passed both browser-smoke.mjs and extension-installed.mjs, including all six first-turn scenarios, installed registry, strict notice checks, provisional new-chat scope and cancellation, QoL, and the previously failing source-preserving one-use context handoff. A04/A05 automated gates closed. Packaging and artifact upload succeeded: artifact 16532089299, chat-signals-0.5.0-qa-2ee6464802b8, 92157 bytes. Candidate frozen at exact 2ee6464802b8630d692546920485cced335f696d; metadata verified, not independently unzipped. The updated docs/QA-0.5.0.md describes disposable-profile installation and 14 batched live acceptance checks. No signed or production installation authorized. A06 now requires human QA; A02 selector actuation remains deferred. No changes to candidate code in this documentation iteration.
+
+### A06 partial live QA — candidate rejected, remediation in progress
+
+Reported live installation of exact candidate 2ee6464 succeeded; background script was running and HUD appeared. User reported dragging worked only on the dedicated handle, compact view wrapped controls and became taller, dismissal could not be restored, and the new regular-chat Start stopped before the first reply finished with the first-user verification diagnostic. Final reply marker format was observed correct; no unexpected submission reported. These are neutral reported symptoms, not a private capture or a proven DOM root cause. Q02/Q11/Q12 fail or partial; the other acceptance checks are not claimed. Do not ask for more testing on this rejected candidate or publish private screenshots.
+
+HUD remediation fd9ce04/c8f3d15/1820ec1: title drag plus keyboard handle, compact layout maintains expanded width and removes the dismiss control from compact mode, tighter spacing; restore button has explicit label and independently anchored lower-right position. Added synthetic geometry/interaction checks and actual-browser compact-height assertion. Isolated HUD suite passed 191 assertions. Placement remains document-local. No new permission or runtime effect.
+
+First-turn remediation fb59af5/de577d3/c676e92/a7c419c/ccaa18e: previous immediate stop combined null firstUser result and actual mismatch. Distinguish missing/unresolved/ambiguous first-user evidence and wait only within existing assignment deadline; actual differing unique identity still stops immediately. A narrowly defined outer role alias lacking its own explicit identity can resolve to one inner explicitly identified user in the same explicit turn wrapper; conflicting IDs and separate turns remain ambiguous. This addresses a reproducible structural ambiguity, not a verified explanation of the live DOM. New isolated bridge assertions passed (228), synthetic DOM tests authored for aliases/conflict, and all eight source/test commits read back. No raw identity, prompt, or DOM diagnostic published; fixed diagnostic labels only. No automatic submission, retry or historical adoption. A04/A05 live regressions reopen their gate. Next: exact CI; if green, freeze replacement artifact and retest only reported failures in the spare profile. A02 automatic selector actuation remains deferred; do not retire legacy script or install in normal profile.
