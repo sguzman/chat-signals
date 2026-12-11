@@ -151,6 +151,12 @@
      if(metadataView.newChatCheck===check)return;
      metadataView={...metadataView,newChatCheck:check};show();
    }
+   function startWithIntent(prefs,options={},save=true){
+     const token=intentGeneration;
+     return runtime.start(prefs,{...options,onArmed:()=>{
+       if(save&&!disposed&&token===intentGeneration)persistIntent('arm');
+     }});
+   }
    function startAssignedNewChat(){
      if(!newChat||newChat.stage!=='assigned')return;
      if(root.ChatSignalsColor.identity(win.location.href)?.key!==newChat.target||legacy()){cancelNewChat('identity-changed');return;}
@@ -188,8 +194,7 @@
      newChat=null;
      // The first manual submission has already happened; arm against its
      // observed epoch-zero baseline only after acquiring the assigned lock.
-     const started=runtime.start(prefs,{firstSubmission:true});
-     if(started&&registration==='registered')persistIntent('arm');
+     startWithIntent(prefs,{firstSubmission:true},registration==='registered');
    }
    function provisionalRoute(url){
      // A trusted manual first Send may leave the original landing before
@@ -470,7 +475,7 @@
            return {main:live.main,editor:c.editor,route:live.route,document:live.document,revision:attachmentRevision};
          };
          return root.ChatSignalsQoLAttachment?.attach({doc,win,readContext})||'unavailable';
-       },onStart:prefs=>{intentGeneration++;manualCheck=null;clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();if(!root.ChatSignalsColor?.identity(win.location.href))return armNewChat(prefs);const started=runtime.start(prefs);if(started)persistIntent('arm');return started;},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();if(root.ChatSignalsColor?.identity(win.location.href))persistIntent('clear');else{intentGeneration++;manualCheck=null;intentStatus='unavailable';show();}}});
+       },onStart:prefs=>{intentGeneration++;manualCheck=null;clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();if(!root.ChatSignalsColor?.identity(win.location.href))return armNewChat(prefs);return startWithIntent(prefs);},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();if(root.ChatSignalsColor?.identity(win.location.href))persistIntent('clear');else{intentGeneration++;manualCheck=null;intentStatus='unavailable';show();}}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        if(intentGeneration===0&&intentStatus==='unavailable')registeredIntent(owner.intentStatus?.());show();refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);win.removeEventListener('popstate',historyNavigation,true);}
