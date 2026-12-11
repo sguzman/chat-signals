@@ -18,6 +18,8 @@ jobs:
       - run: npx playwright install --with-deps firefox chromium
       - run: node tests/browser-smoke.mjs
       - run: node tests/extension-installed.mjs
+      - name: Real installed Firefox lock lifecycle
+        run: node tests/firefox-lock-installed.mjs
       - name: Stage directly installable unsigned QA candidate
         id: qa-package
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
