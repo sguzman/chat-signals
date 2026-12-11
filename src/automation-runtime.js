@@ -112,7 +112,7 @@
         else cleanup();
       }catch{stop('runtime-error');}
     }
-    function start(preferences,{firstSubmission=false,manualBaseline=null}={}){
+    function start(preferences,{firstSubmission=false,manualBaseline=null,onArmed=null}={}){
       if(disposed||acquiring||release)return false;
       let first;
       try{first=sample();if(!first||first.notice||legacy()||!locks?.request){stop('not-authorized');return false;}}
@@ -147,7 +147,13 @@
               controller.arm(baseline,prefs,clock(),true);
               if(firstSubmission||manualBaseline)controller.observe(current.evidence,clock());
               if(finishIfStopped())return;
-              render();queue(0);
+              render();
+              // The request being initiated is not ownership. Notify the
+              // bridge only after the lock and controller gates succeed.
+              if(token===generation&&release&&active.has(view().phase)&&typeof onArmed==='function'){
+                try{onArmed();}catch{/* persistence cannot grant authority */}
+              }
+              queue(0);
             }catch{stop('runtime-error');}
           });
           function safeInitial(){
