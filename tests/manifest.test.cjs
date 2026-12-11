@@ -13,9 +13,9 @@ test('narrow cross-browser MV3 with Firefox event page and Chromium worker',()=>
   'src/automation-runtime.js','src/automation-bridge.js','src/automation-alerts.js',
   'src/automation-metadata.js','src/automation-publisher.js',
   'src/rollover-policy.js','src/rollover-transaction.js','src/rollover-evidence.js','src/rollover-checkpoint.js','src/rollover-navigation.js',
-  'src/content.js'
+  'src/automation-lease.js','src/content.js'
  ]);
- assert.deepEqual(manifest.background.scripts,['src/color.js','src/queue-publisher.js','src/automation-metadata.js','src/automation-registry.js','src/rollover-checkpoint.js','src/rollover-evidence.js','src/rollover-navigation.js','src/rollover-broker.js','src/rollover-worker.js','src/automation-intent.js','src/background.js']);
+ assert.deepEqual(manifest.background.scripts,['src/color.js','src/queue-publisher.js','src/automation-metadata.js','src/automation-registry.js','src/rollover-checkpoint.js','src/rollover-evidence.js','src/rollover-navigation.js','src/rollover-broker.js','src/rollover-worker.js','src/automation-intent.js','src/automation-lease.js','src/background.js']);
  assert.equal(manifest.background.service_worker,'src/background.js');
  assert.equal(manifest.action.default_popup,'dashboard.html');
  assert.ok(fs.existsSync(manifest.action.default_popup));
