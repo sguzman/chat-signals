@@ -166,6 +166,42 @@
       }
       return value.trim();
     }
+    // A narrow file-card shape: nested DIV/SPAN wrappers, two visible
+    // text leaves, truncated titled filename, and matching allowlisted type.
+    // Never return the filename or its title; other shapes remain opaque.
+    function attachmentCard(el){
+      if(el.tagName!=='DIV'||el.matches(forbidden)||el.shadowRoot||!(el.getAttribute('class')||'').split(/\s+/).includes('flex'))return false;
+      const leaves=[];let overflow=false,visited=0;
+      const stack=[[el,0]];
+      while(stack.length){
+        if(++visited>48||--budget<0)return false;
+        const [n,depth]=stack.pop();
+        if(depth>9)return false;
+        if(n.nodeType===8)continue;
+        if(n.nodeType===3){if((n.nodeValue||'').trim())return false;continue;}
+        if(n.nodeType!==1||!['DIV','SPAN'].includes(n.tagName)||n.shadowRoot)return false;
+        const css=styleOf(n);
+        if(n.matches('[hidden],[aria-hidden="true"]')||css.display==='none'||css.visibility!=='visible')continue;
+        if(n.matches(forbidden))return false;
+        const classes=(n.getAttribute('class')||'').split(/\s+/);
+        if(classes.includes('overflow-hidden'))overflow=true;
+        if(n.childNodes.length===1&&n.childNodes[0].nodeType===3){
+          if(n.tagName!=='SPAN'||leaves.length>=2)return false;
+          const value=(n.childNodes[0].nodeValue||'').trim();
+          if(!value||value.length>256||/[\r\n]/.test(value))return false;
+          leaves.push({value,title:n.getAttribute('title'),truncated:classes.includes('truncate')});continue;
+        }
+        if(n.childNodes.length>48-stack.length)return false;
+        for(let i=n.childNodes.length-1;i>=0;i--)stack.push([n.childNodes[i],depth+1]);
+      }
+      if(!overflow||leaves.length!==2)return false;
+      const [name,type]=leaves;
+      const types={PDF:'pdf',CSV:'csv',TXT:'txt',DOCX:'docx',XLSX:'xlsx',PPTX:'pptx',ZIP:'zip'};
+      if(!Object.prototype.hasOwnProperty.call(types,type.value)||!name.truncated||typeof name.title!=='string'||name.title.length>256)return false;
+      const ext=types[type.value];
+      return name.title.toLowerCase().endsWith('.'+ext)&&
+        (name.value===name.title||(/(?:…|\.\.\.)$/.test(name.value)&&name.title.startsWith(name.value.replace(/(?:…|\.\.\.)$/,''))));
+    }
     // One explicit root, direct blocks only. Known neutral wrappers may
     // contain block children; unsupported structures remain opaque.
     function visit(container,depth){
@@ -191,6 +227,8 @@
           if(value!==null&&value.startsWith('[['))blocks.push({kind:'candidate',text:value});
           else if(value===null)blocks.push({kind:'other'});
           else blocks.push({kind:'plain'});
+        }else if(n.tagName==='DIV'&&attachmentCard(n)){
+          blocks.push({kind:'attachment'});
         }else if(n.tagName==='DIV'&&!n.matches(forbidden)&&!n.shadowRoot&&
           (n.matches('[data-dil-response],.markdown')||component==='box'||component==='column')){
           if(!visit(n,depth+1))return false;
