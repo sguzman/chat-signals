@@ -13,7 +13,7 @@ for(const p of ['README.md','AGENTS.md','docs/AUTOPSY.md','docs/SOURCES.md',
  assert.ok(fs.existsSync(path.join(root,p)),'missing '+p);
 }
 const automation=['core','settings','hud','observer','controller','dom','runtime','bridge','alerts','metadata','publisher'].map(name=>'src/automation-'+name+'.js').concat(['src/rollover-policy.js','src/rollover-transaction.js','src/rollover-evidence.js','src/rollover-checkpoint.js','src/rollover-navigation.js']);
-for(const p of [...automation,'src/automation-registry.js','src/automation-intent.js','tests/automation-browser.html','scripts/automation-browser-check.cjs'])
+for(const p of [...automation,'src/automation-registry.js','src/automation-intent.js','src/automation-lease.js','tests/automation-browser.html','scripts/automation-browser-check.cjs'])
  assert.ok(fs.existsSync(path.join(root,p)),'missing '+p);
 for(const p of source.background.scripts)assert.ok(fs.existsSync(path.join(root,p)),'missing background '+p);
 const loaded=source.content_scripts[0].js;
@@ -21,7 +21,7 @@ assert.ok(loaded.every(p=>fs.existsSync(path.join(root,p))),'manifest points to 
 const wired=automation.filter(p=>loaded.includes(p));
 assert.ok(wired.length===0||wired.length===automation.length,'partial automation activation');
 if(wired.length)assert.ok(automation.every(p=>loaded.indexOf(p)<loaded.indexOf('src/content.js')),'automation must precede owner');
-for(const p of [...automation,'src/qol-jump.js','src/qol-copy.js','src/qol-attachment.js','src/dashboard.js','src/dashboard-model.js','src/rollover-broker.js','src/rollover-worker.js','src/automation-registry.js','src/automation-intent.js','src/content.js','src/state.js','src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
+for(const p of [...automation,'src/qol-jump.js','src/qol-copy.js','src/qol-attachment.js','src/dashboard.js','src/dashboard-model.js','src/rollover-broker.js','src/rollover-worker.js','src/automation-registry.js','src/automation-intent.js','src/automation-lease.js','src/content.js','src/state.js','src/color.js','src/background.js','src/chime.js','src/alerts.js','src/queue-publisher.js']){
  const s=fs.readFileSync(path.join(root,p),'utf8');
  assert.doesNotMatch(s,/\b(?:eval|new Function)\s*\(/);
  assert.doesNotMatch(s,/\bsetInterval\s*\(/);
