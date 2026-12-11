@@ -115,6 +115,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       {label:'nested-shell-new',initial:'/',assigned:'/c/synthetic-nested-shell',nestedShell:true},
       {label:'mixed-identity-new',initial:'/',assigned:'/c/synthetic-mixed-identity',nestedShell:true,mixedIdentity:true},
       {label:'same-turn-conflict-review',initial:'/',assigned:'/c/synthetic-review-conflict',reviewOnly:true},
+      {label:'pending-identity-hydrates',initial:'/',assigned:'/c/synthetic-hydrates',reviewOnly:true,hydrate:true},
       {label:'project-new',initial:'/g/g-p-synthetic/project',assigned:'/g/g-p-synthetic/c/synthetic-assigned'}
     ]){
       const firstPage=await context.newPage();
@@ -124,7 +125,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           '<form><div id="prompt-textarea" contenteditable="true" role="textbox" style="min-height:24px">Example prompt</div><button type="button" data-testid="send-button">Send</button></form></main></body></html>';
         await firstPage.route('https://chatgpt.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:markup}));
         await firstPage.goto('https://chatgpt.com'+scenario.initial);
-        await firstPage.evaluate(({assigned,nestedShell,mixedIdentity,reviewOnly})=>{
+        await firstPage.evaluate(({assigned,nestedShell,mixedIdentity,reviewOnly,hydrate})=>{
           const fixture={shadow:null,sends:0,arms:0,clears:0,registration:null};
           window.__firstTurnFixture=fixture;
           const original=Element.prototype.attachShadow;
@@ -133,7 +134,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
             if(this.id==='chat-signals-automation-hud')fixture.shadow=result;
             return result;
           };
-          const store={get:async()=>({'chatSignalsAutomationV1.prepareDraft':Boolean(reviewOnly),'chatSignalsAutomationV1.delay':1,
+          const store={get:async()=>({'chatSignalsAutomationV1.prepareDraft':Boolean(reviewOnly&&!hydrate),'chatSignalsAutomationV1.delay':1,
             'chatSignalsAutomationV1.desktop.ready':false}),set:async()=>{}};
           Object.defineProperty(window,'chrome',{configurable:true,value:{storage:{local:store},runtime:{
             onMessage:{addListener(){},removeListener(){}},
@@ -172,6 +173,11 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
             editor.textContent='';send.disabled=true;
             const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop generating';form.append(stop);
             fixture.finish=()=>{
+              if(hydrate){
+                const user=document.querySelector('[data-turn-key="fresh-user"]');
+                user.removeAttribute('data-message-id');user.removeAttribute('data-turn');
+                user.querySelector('[data-message-author-role="user"]').setAttribute('data-message-id','synthetic-server-user');
+              }
               stop.remove();
               const article=document.querySelector('[data-turn-key="fresh-assistant"]');
               article.querySelector('.markdown').insertAdjacentHTML('beforeend','<p>[[CONTINUE]]</p>');
@@ -194,6 +200,14 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Watching first reply'));
           assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.arms),0,'ambiguous first turn never saves intent');
           await firstPage.evaluate(()=>__firstTurnFixture.finish());
+          if(scenario.hydrate){
+            await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Ready'),{},{timeout:12000});
+            assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.arms),1,'only completed hydrated proof can save intent');
+            assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.sends),1,'only one manual submission');
+            assert.equal(await firstPage.locator('#prompt-textarea').textContent(),'','reminder-only preference preserved');
+            console.log('PASS '+name+': pending identity hydrates at completion and reaches verified Ready');
+            continue;
+          }
           await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('First reply finished'),{},{timeout:12000});
           assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.sends),1,'one manual submit');
           assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.arms),0,'no persisted authority after completion');
