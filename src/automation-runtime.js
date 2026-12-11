@@ -3,7 +3,7 @@
   'use strict';
   const active=new Set(['armed','active','settling','delay','waiting','inserting','ready']);
   const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
-  function create({controller,locks,read,blocks,composer,insert,legacy,update,alert,onContextLimit,onLengthLimit,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
+  function create({controller,locks,read,blocks,composer,insert,legacy,update,alert,onContextLimit,onLengthLimit,leaseEvent,holdPromise=root.window?.Promise||Promise,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
     let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null,firstGuard=null;
     const view=()=>controller.snapshot();
     function render(){
@@ -16,6 +16,13 @@
     function cleanup(){
       clear();generation++;acquiring=false;editor=null;scope=null;firstGuard=null;
       const done=release;release=null;done?.();
+    }
+    function leaseDiagnostic(stage,error=null){
+      try{
+        // Never publish raw exception text, stack, lock name or route.
+        const category=error==null?null:/Permission denied to access property ["']then["']/.test(String(error.message||''))?'promise-permission':'other';
+        leaseEvent?.({stage,category});
+      }catch{/* diagnostics are not authority */}
     }
     function emit(kind){if(prefs)try{alert?.(kind,prefs);}catch{/* alerts never authorize effects */}}
     function terminate(){
@@ -143,11 +150,19 @@
       prefs=manualBaseline?{...preferences,prepareDraft:false,rolloverOffer:false}:preferences;
       const token=++generation;
       acquiring=true;render();
+      let granted=false;
+      leaseDiagnostic('request');
       try{
         Promise.resolve(locks.request(first.leaseKey,{ifAvailable:true,mode:'exclusive'},lock=>{
           if(disposed||token!==generation)return;
-          if(!lock){stop('lease-unavailable');return;}
-          return new Promise(resolve=>{
+          if(!lock){leaseDiagnostic('denied');stop('lease-unavailable');return;}
+          granted=true;leaseDiagnostic('granted');
+          // Firefox WebExtension callbacks execute in a privileged sandbox.
+          // The page's lock manager cannot assimilate a sandbox Promise
+          // (Mozilla bug 1873028). Use the pristine window constructor.
+          // Only a primitive undefined is resolved; no privileged values,
+          // functions or APIs are exported to the page.
+          return new holdPromise(resolve=>{
             release=resolve;acquiring=false;
             try{
               const current=safeInitial();
@@ -176,9 +191,9 @@
           }
         })).then(()=>{
           // A lock unexpectedly released while still owned is a hard stop.
-          if(token===generation&&(acquiring||release))stop('lease-lost');
-        },()=>{if(token===generation)stop('lease-unavailable');});
-      }catch{stop('lease-unavailable');return false;}
+          if(token===generation&&(acquiring||release)){leaseDiagnostic('early-release');stop('lease-lost');}
+        },error=>{if(token===generation){leaseDiagnostic(granted?'rejected-after-grant':'rejected-before-grant',error);stop(granted?'lease-api-after-grant':'lease-api-error');}});
+      }catch(error){leaseDiagnostic(granted?'rejected-after-grant':'rejected-before-grant',error);stop(granted?'lease-api-after-grant':'lease-api-error');return false;}
       return true;
     }
     // Called from trusted capture listeners for composer interaction.
