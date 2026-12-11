@@ -43,3 +43,64 @@ function suite(api,observer,assert){
  return n;
 }
 test('bridge requires an unchanged live terminal witness',()=>{assert.equal(suite(api,observer,assert.equal),17);});
+
+
+test('intent acknowledgments never start or resurrect a monitored cycle',async()=>{
+ const previousColor=globalThis.ChatSignalsColor;
+ globalThis.ChatSignalsColor={identity:url=>url.includes('/c/')?{key:url}:null};
+ try{
+   let handlers,view,starts=0,stops=0,disposed=false;
+   const requests=[],listeners=new Map();
+   const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
+   const win={location:{href:'https://chatgpt.com/c/synthetic-one'},navigator:{locks:{}},
+     addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
+   const owner={intentStatus:()=> 'await-manual',intentMessage:action=>new Promise(resolve=>requests.push({action,resolve})),
+     live:()=>null,metadata(){}};
+   const Runtime={create:({update})=>({
+     start(){starts++;update({phase:'armed',count:0,max:30});return true;},
+     stop(reason='stopped'){stops++;update({phase:'stopped',reason});},
+     dispose(){disposed=true;},wake(){},manual(){}
+   })};
+   const HUD={mount:async options=>{handlers=options;return {update:v=>{view=v;},dispose(){}};}};
+   const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,DOM:{},
+     Controller:{create:()=>({})},Core:{},Runtime,HUD,Settings:{createStore:()=>({})}}});
+   const flush=async()=>{await Promise.resolve();await Promise.resolve();};
+   await bridge.mount();
+   assert.equal(view.intentStatus,'await-manual');
+   assert.equal(view.phase,'idle');
+   assert.equal(starts,0,'restoration alone is advisory');
+   handlers.onStart({max:30});
+   assert.equal(requests[0].action,'arm');
+   assert.equal(view.intentStatus,'saving');
+   handlers.onStop();
+   assert.equal(stops,1,'stop is synchronous');
+   assert.equal(requests[1].action,'clear');
+   requests[0].resolve({ok:true,intent:'await-manual'});await flush();
+   assert.equal(view.intentStatus,'clearing','late arm cannot override Stop');
+   requests[1].resolve({ok:true,intent:'disarmed'});await flush();
+   assert.equal(view.intentStatus,'disarmed');
+   handlers.onStart({max:30});
+   assert.equal(bridge.pause(true),true);
+   requests[2].resolve({ok:true,intent:'await-manual'});await flush();
+   assert.equal(view.intentStatus,'disarmed','late arm cannot override global pause');
+   assert.equal(view.phase,'stopped');
+   handlers.onStart({max:30});
+   win.location.href='https://chatgpt.com/c/synthetic-two';
+   bridge.routeChanged(win.location.href);
+   requests[3].resolve({ok:true,intent:'await-manual'});await flush();
+   assert.equal(view.intentStatus,'unavailable','late old-route ack ignored');
+   assert.equal(view.phase,'idle');
+   bridge.registeredIntent('suspended');
+   assert.equal(view.intentStatus,'suspended');
+   handlers.onStop();
+   requests[4].resolve({ok:false});await flush();
+   assert.equal(view.intentStatus,'unavailable','failed clear not claimed');
+   handlers.onStart({max:30});
+   bridge.dispose();
+   const last=view;
+   requests[5].resolve({ok:true,intent:'await-manual'});await flush();
+   assert.equal(view,last,'disposed bridge ignores late reply');
+   assert.equal(disposed,true);
+   assert.equal(starts,4,'only explicit Start calls runtime');
+ }finally{globalThis.ChatSignalsColor=previousColor;}
+});
