@@ -118,7 +118,7 @@ test('compact HUD keeps current status and Stop available without changing runti
    addEventListener(k,fn){this.events[k]=fn;}
    remove(){this.removed=true;}
    attachShadow(){return this.shadow=new Node('shadow');}
-   getBoundingClientRect(){return {left:parseFloat(this.style.left)||0,top:parseFloat(this.style.top)||0,width:330,height:220};}
+   getBoundingClientRect(){const preview=this.shadow&&walk(this.shadow,n=>n.id==='checkpoint-preview');return {left:parseFloat(this.style.left)||0,top:parseFloat(this.style.top)||0,width:330,height:preview&&!preview.hidden?420:220};}
    setPointerCapture(id){this.capture=id;}
    hasPointerCapture(id){return this.capture===id;}
    releasePointerCapture(id){if(this.capture===id)this.capture=null;}
@@ -129,7 +129,7 @@ test('compact HUD keeps current status and Stop available without changing runti
  const doc={body,defaultView:win,createElement:tag=>new Node(tag),getElementById:id=>walk(body,n=>n.id===id&&!n.removed)||null,querySelector:()=>null};
  let starts=0,stops=0,writes=0;
  const store={read:async()=>settings.normalize(),write:async()=>{writes++;}};
- const instance=await hud.mount({document:doc,store,onStart:()=>{starts++;},onStop:()=>{stops++;}});
+ const instance=await hud.mount({document:doc,store,onStart:()=>{starts++;},onStop:()=>{stops++;},onPrepareCheckpoint:value=>value?'Synthetic preview '+value:null,onOpenDestination:async()=> 'unavailable'});
  assert.ok(instance);
  const host=body.children[0],shadow=host.shadow;
  const button=label=>walk(shadow,n=>n.tag==='button'&&n.textContent===label);
@@ -183,5 +183,16 @@ test('compact HUD keeps current status and Stop available without changing runti
  instance.update({phase:'active'});assert.equal(section.hidden,false,'active state restores Stop');assert.equal(restore.hidden,true);
  assert.equal(stop.disabled,false);
  assert.equal(starts,0);assert.equal(stops,1);assert.equal(writes,0,'dismissal only changes UI');
+ win.innerWidth=1000;win.innerHeight=700;listeners.resize();
+ instance.update({phase:'stopped',reason:'CONTEXT_LIMIT',handoff:true,remaining:30,intentStatus:'disarmed'});
+ const checkpoint=walk(shadow,n=>n.id==='checkpoint-input'),preview=walk(shadow,n=>n.id==='checkpoint-preview'),prepare=button('Prepare resume prompt');
+ checkpoint.value='Synthetic checkpoint';
+ assert.equal(host.style.top,'384px');
+ prepare.events.click({isTrusted:true});
+ assert.equal(preview.hidden,false);
+ assert.equal(host.style.top,'184px','preview growth immediately reclamps without runtime update');
+ checkpoint.events.input({isTrusted:true});
+ assert.equal(preview.hidden,true);
+ assert.equal(host.style.top,'384px','preview shrink restores default anchor');
  instance.dispose();assert.equal(host.removed,true);assert.equal(listeners.resize,undefined);assert.equal(listeners.keydown,undefined);
 });
