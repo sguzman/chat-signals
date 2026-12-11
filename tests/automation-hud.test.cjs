@@ -106,3 +106,45 @@ test('persisted intent is advisory and remains explicitly clearable',()=>{
  assert.equal(view('unavailable','stopped').canStop,true);
  assert.equal(view('await-manual','idle',true).canStart,false);
 });
+
+
+test('compact HUD keeps current status and Stop available without changing runtime',async()=>{
+ // A minimal shadow-DOM fixture: only extension-owned UI calls are modeled.
+ class Node{
+   constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.hidden=false;this.disabled=false;this.textContent='';}
+   append(...nodes){this.children.push(...nodes);}
+   setAttribute(k,v){this.attrs[k]=v;}
+   removeAttribute(k){delete this.attrs[k];}
+   addEventListener(k,fn){this.events[k]=fn;}
+   remove(){this.removed=true;}
+   attachShadow(){return this.shadow=new Node('shadow');}
+ }
+ const body=new Node('body'),win={addEventListener(){},removeEventListener(){}};
+ const walk=(node,predicate)=>predicate(node)?node:node.children.map(x=>walk(x,predicate)).find(Boolean);
+ const doc={body,defaultView:win,createElement:tag=>new Node(tag),getElementById:id=>walk(body,n=>n.id===id&&!n.removed)||null,querySelector:()=>null};
+ let starts=0,stops=0,writes=0;
+ const store={read:async()=>settings.normalize(),write:async()=>{writes++;}};
+ const instance=await hud.mount({document:doc,store,onStart:()=>{starts++;},onStop:()=>{stops++;}});
+ assert.ok(instance);
+ const host=body.children[0],shadow=host.shadow;
+ const button=label=>walk(shadow,n=>n.tag==='button'&&n.textContent===label);
+ const details=walk(shadow,n=>n.id==='hud-details'),status=walk(shadow,n=>n.id==='status');
+ const compact=button('−'),stop=button('Stop'),start=button('Start');
+ instance.update({phase:'active',count:1,max:30});
+ assert.equal(stop.disabled,false);
+ compact.events.click({isTrusted:false});assert.equal(details.hidden,false);
+ compact.events.click({isTrusted:true});assert.equal(details.hidden,true);
+ assert.equal(compact.attrs['aria-expanded'],'false');
+ assert.equal(compact.attrs['aria-label'],'Expand Chat Signals');
+ assert.equal(stop.hidden,false);assert.equal(stop.disabled,false);
+ assert.equal(start.disabled,true);
+ instance.update({phase:'waiting',seconds:42,source:'agent'});
+ assert.equal(status.textContent.includes('0:42'),true);
+ assert.equal(details.hidden,true,'runtime update does not expand');
+ stop.events.click({isTrusted:true});assert.equal(stops,1);
+ compact.events.click({isTrusted:true});assert.equal(details.hidden,false);
+ assert.equal(compact.attrs['aria-expanded'],'true');
+ assert.equal(starts,0);assert.equal(writes,0,'layout is document-local');
+ assert.equal(await hud.mount({document:doc,store}),null,'no duplicate HUD');
+ instance.dispose();assert.equal(host.removed,true);
+});
