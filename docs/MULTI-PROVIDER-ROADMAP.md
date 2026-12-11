@@ -30,9 +30,9 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | A01 | Baseline, native parity audit and durable roadmap | Complete |
 | A02 | Reasoning footer and recommendation parity; attachment marker regression | Advisory/attachment automated gates passed; selector actuation deferred, live QA pending |
 | A03 | Persistent armed intent with safe pause/resume | Implemented; automated gates passed; reminder-only restore, live QA at A06 |
-| A04 | HUD usability parity | Remediation passed automated CI; focused live retest pending |
-| A05 | First-turn detection and diagnostics regression | Remediation passed automated CI; live retest pending |
-| A06 | Exact candidate checks and batched authenticated spare-profile QA | Replacement 47ab6e7 frozen; focused human retest required |
+| A04 | HUD usability parity | Focused live retest passed (title drag, compact, dismiss/restore) |
+| A05 | First-turn detection and diagnostics regression | Live retest failed at ambiguity; narrower alias remediation and diagnostics pending CI |
+| A06 | Exact candidate checks and batched authenticated spare-profile QA | 47ab6e7 rejected on Q02; Q11/Q12 focused retest passed |
 | A07 | Reproducible packaging and signed-install candidate; signing requires user action if needed | Pending |
 | B01 | Provider contract and isolated ChatGPT adapter, unchanged semantics | Pending |
 | B02 | Gemini identity and route scoping | Pending |
@@ -159,3 +159,9 @@ First-turn remediation fb59af5/de577d3/c676e92/a7c419c/ccaa18e: previous immedia
 ### A06 replacement candidate frozen
 
 Exact 47ab6e7 passed all three workflows (manifest 48816429757, checks 48816429816, browser 48816430031); job 150093258203 confirms both browser and installed-extension tests plus artifact staging/upload succeeded. Artifact metadata independently queried: 16538416901, chat-signals-0.5.0-qa-47ab6e7dbe7b, 92840 bytes, exact head 47ab6e7dbe7b1116387faaf09af5a63320a47a90, not expired. ZIP bytes not independently inspected. Replacement frozen; documentation-only checkpoint. Retest Q02/Q11/Q12 in the existing disposable profile, with no required screenshots. Root cause of prior live first-user failure remains unconfirmed. No full live acceptance, signing, production installation or retirement of standalone authorized. Dry run remains sole continuation mode.
+
+### A06 second live retest — HUD accepted, first-user ambiguity remains
+
+User confirmed title drag, minimize/expand and dismiss/restore passed on replacement 47ab6e7. First regular-chat submission reached assigned first-user verification but stayed at the multiple-identity diagnostic. This establishes that the manual submission/assignment gates were traversed; waiting before Send is not required by the new-chat Start path. Actual DOM structure is unknown. Q11/Q12 focused remediation accepted; Q02 failed. Do not repeat the passing HUD retests or request screenshots. Other acceptance rows remain unverified. Candidate rejected for full acceptance.
+
+At fdc0da8/8ffe717/dfebb5f/ab3e186/f7fc5f3, generalized only the prior fallback alias rule: multiple nested weak role wrappers on a single containment chain in the same explicit turn can alias one explicit descendant shell/message identity. Separate turn containers with distinct identities, competing branches and conflicting explicit identities remain blocked; the existing role-element budget, assignment deadline, exact live witness equality and no-submit invariant remain unchanged. Added fixed ambiguity subtypes (role budget, explicit conflict, same-turn conflict, separate turns) to the local HUD; no IDs, raw DOM, prompt text or diagnostic telemetry. Isolated bridge tests passed 272 assertions; synthetic DOM and full first-turn browser fixtures authored, exact CI pending. This is a supported synthetic counterexample, not proof of the live cause. Next: check exact CI; if successful, freeze candidate and retest only Q02. If still ambiguous, use the fixed subtype rather than speculative weakening. No production installation or legacy change.
