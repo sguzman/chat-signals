@@ -68,9 +68,12 @@
      });
      return true;
    }
-   function cancelNewChat(reason='stopped'){
+   function clearNewChatTimers(){
      if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
      if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
+   }
+   function cancelNewChat(reason='stopped'){
+     clearNewChatTimers();
      if(!newChat)return false;
      const newChatCheck=reason==='new-chat-evidence-timeout'?metadataView.newChatCheck:null;
      newChat=null;metadataView={phase:'stopped',reason,newChatCheck};show();refreshMetadata();return true;
@@ -160,8 +163,10 @@
    // A rendered turn can contain multiple source-message identities. A
    // fresh response-state witness is sufficient for a LOCAL completion
    // reminder, not for adopting that reply into a continuation run.
-   // This lane never acquires a continuation lease, parses a marker,
-   // writes a draft, persists intent, transfers content, or starts runtime.
+   // While observation is pending, it cannot acquire a continuation lease
+   // or modify anything. At independently witnessed completion, recheck
+   // the original strict ownership gate once. An unresolved turn remains
+   // review-only; a hydrated, uniquely owned turn may leave this lane.
    function observeFirstReply(s){
      const proof=newChat?.reviewOnly;
      if(!proof||!s)return;
@@ -170,7 +175,23 @@
        e.reason==='manual-cancel'||s.notice||!['submitted','generating','verifying','finished'].includes(e.phase)){
        cancelNewChat('first-reply-review-interrupted');return;
      }
-     if(e.phase==='finished'&&s.completionObserved===true)cancelNewChat('first-reply-review-complete');
+     if(e.phase!=='finished'||s.completionObserved!==true)return;
+     // The renderer may replace a pending representation with the final
+     // server-backed turn. Do not latch a provisional message ID.
+     // Re-evaluate only against the exact current completed response.
+     const first=firstUserProof();
+     const registration=typeof owner.intentRegistration==='function'?owner.intentRegistration():'unavailable';
+     if(!s.evidence.freshTerminal||!s.evidence.afterUser||!s.evidence.assistant||
+       !first.id||first.id!==e.user||registration==='pending'){
+       cancelNewChat('first-reply-review-complete');return;
+     }
+     const prefs=newChat.prefs;
+     clearNewChatTimers();
+     newChat=null;
+     startWithIntent(prefs,{firstSubmission:true,completedFirst:true,verifyFirst:current=>{
+       const currentFirst=firstUserProof();
+       return Boolean(currentFirst.id&&currentFirst.id===current.evidence.user);
+     }},registration==='registered');
    }
    function enterFirstReplyReview(s){
      if(!newChat||newChat.reviewOnly||s.evidence.historical!==false||s.evidence.epoch!==1||!s.evidence.seenActivity)return false;
@@ -185,6 +206,11 @@
      observeFirstReply(s);
      return true;
    }
+   function firstUserProof(){
+     const main=owner.live()?.main;
+     return typeof DOM.firstUserEvidence==='function'?DOM.firstUserEvidence(main):
+       {kind:'unresolved',id:DOM.firstUser(main)};
+   }
    function startAssignedNewChat(){
      if(!newChat||newChat.stage!=='assigned')return;
      if(root.ChatSignalsColor.identity(win.location.href)?.key!==newChat.target||legacy()){cancelNewChat('identity-changed');return;}
@@ -195,10 +221,8 @@
      if(s.evidence.historical){firstTurnPending('historical');return;}
      if(s.evidence.epoch!==1){firstTurnPending('epoch');return;}
      if(!['submitted','generating','verifying','finished'].includes(s.evidence.phase)){cancelNewChat('new-chat-phase');return;}
-     const main=owner.live()?.main;
      if(!s.evidence.user){firstTurnPending('user-identity');return;}
-     const first=typeof DOM.firstUserEvidence==='function'?DOM.firstUserEvidence(main):
-       {kind:'unresolved',id:DOM.firstUser(main)};
+     const first=firstUserProof();
      // A route may be assigned before nested turn identifiers hydrate.
      // Keep the existing bounded deadline; absence is not a mismatch.
      // Never start unless a unique first user matches the live witness.
@@ -219,8 +243,7 @@
      const registration=typeof owner.intentRegistration==='function'?owner.intentRegistration():'unavailable';
      if(registration==='pending'){firstTurnPending('registration');return;}
      const prefs=newChat.prefs;
-     if(newChatTimer!==null){win.clearTimeout(newChatTimer);newChatTimer=null;}
-     if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
+     clearNewChatTimers();
      newChat=null;
      // The first manual submission has already happened; arm against its
      // observed epoch-zero baseline only after acquiring the assigned lock.
