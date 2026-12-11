@@ -30,9 +30,9 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | A01 | Baseline, native parity audit and durable roadmap | Complete |
 | A02 | Reasoning footer and recommendation parity; attachment marker regression | Advisory/attachment automated gates passed; selector actuation deferred, live QA pending |
 | A03 | Persistent armed intent with safe pause/resume | Implemented; automated gates passed; reminder-only restore, live QA at A06 |
-| A04 | HUD usability parity | Live QA found compact/restore defects; remediation awaiting CI |
-| A05 | First-turn detection and diagnostics regression | Live first-user verification failed; remediation awaiting CI |
-| A06 | Exact candidate checks and batched authenticated spare-profile QA | Candidate 2ee6464 failed partial live QA; retest only after new exact CI |
+| A04 | HUD usability parity | Remediation passed automated CI; focused live retest pending |
+| A05 | First-turn detection and diagnostics regression | Remediation passed automated CI; live retest pending |
+| A06 | Exact candidate checks and batched authenticated spare-profile QA | Replacement 47ab6e7 frozen; focused human retest required |
 | A07 | Reproducible packaging and signed-install candidate; signing requires user action if needed | Pending |
 | B01 | Provider contract and isolated ChatGPT adapter, unchanged semantics | Pending |
 | B02 | Gemini identity and route scoping | Pending |
@@ -155,3 +155,7 @@ Reported live installation of exact candidate 2ee6464 succeeded; background scri
 HUD remediation fd9ce04/c8f3d15/1820ec1: title drag plus keyboard handle, compact layout maintains expanded width and removes the dismiss control from compact mode, tighter spacing; restore button has explicit label and independently anchored lower-right position. Added synthetic geometry/interaction checks and actual-browser compact-height assertion. Isolated HUD suite passed 191 assertions. Placement remains document-local. No new permission or runtime effect.
 
 First-turn remediation fb59af5/de577d3/c676e92/a7c419c/ccaa18e: previous immediate stop combined null firstUser result and actual mismatch. Distinguish missing/unresolved/ambiguous first-user evidence and wait only within existing assignment deadline; actual differing unique identity still stops immediately. A narrowly defined outer role alias lacking its own explicit identity can resolve to one inner explicitly identified user in the same explicit turn wrapper; conflicting IDs and separate turns remain ambiguous. This addresses a reproducible structural ambiguity, not a verified explanation of the live DOM. New isolated bridge assertions passed (228), synthetic DOM tests authored for aliases/conflict, and all eight source/test commits read back. No raw identity, prompt, or DOM diagnostic published; fixed diagnostic labels only. No automatic submission, retry or historical adoption. A04/A05 live regressions reopen their gate. Next: exact CI; if green, freeze replacement artifact and retest only reported failures in the spare profile. A02 automatic selector actuation remains deferred; do not retire legacy script or install in normal profile.
+
+### A06 replacement candidate frozen
+
+Exact 47ab6e7 passed all three workflows (manifest 48816429757, checks 48816429816, browser 48816430031); job 150093258203 confirms both browser and installed-extension tests plus artifact staging/upload succeeded. Artifact metadata independently queried: 16538416901, chat-signals-0.5.0-qa-47ab6e7dbe7b, 92840 bytes, exact head 47ab6e7dbe7b1116387faaf09af5a63320a47a90, not expired. ZIP bytes not independently inspected. Replacement frozen; documentation-only checkpoint. Retest Q02/Q11/Q12 in the existing disposable profile, with no required screenshots. Root cause of prior live first-user failure remains unconfirmed. No full live acceptance, signing, production installation or retirement of standalone authorized. Dry run remains sole continuation mode.
