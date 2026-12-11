@@ -62,3 +62,18 @@ function suite(observer,controller,core,eq){
  return n;
 }
 test('observer and controller lifecycle with real core',()=>{assert.ok(suite(observer,controller,core,assert.equal)>=35);});
+
+test('advisory reasoning survives Ready only until fresh turn or stop',()=>{
+ const c=controller.create(core);
+ const base={route:'r',document:'d',epoch:1,revision:1,phase:'idle',historical:false};
+ const active={...base,epoch:2,revision:2,phase:'generating',seenActivity:true,user:'u',assistant:'a',afterUser:true,confidence:'observed'};
+ const done={...active,revision:3,phase:'finished',reason:'fresh-assistant-terminal-action',freshTerminal:true,confidence:'inferred'};
+ const blocks=[{kind:'candidate',text:'[[REASONING: HIGH]]'},{kind:'candidate',text:'[[CONTINUE]]'}];
+ c.arm(base,{},0,true);c.observe(active,10);c.observe(done,20);c.plan(done,blocks,1020);
+ assert.equal(c.snapshot().reasoning,'HIGH');
+ assert.equal(c.ready(done,blocks,4020).kind,'ready');
+ assert.equal(c.snapshot().reasoning,'HIGH');
+ c.observe({...active,epoch:3,revision:4,user:'u2',assistant:'a2'},4030);
+ assert.equal(c.snapshot().reasoning,null);
+ c.stop();assert.equal(c.snapshot().reasoning,null);
+});
