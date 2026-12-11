@@ -68,30 +68,43 @@
     return kind+':turn:'+key;
   }
   function firstUserEvidence(main){
-    const result=(kind,id=null)=>Object.freeze({kind,id});
+    const result=(kind,id=null,detail=null)=>Object.freeze({kind,id,detail});
     if(!main?.isConnected)return result('missing');
     const nodes=[...main.querySelectorAll(USER)];
     if(!nodes.length)return result('missing');
-    if(nodes.length>16)return result('ambiguous');
+    if(nodes.length>16)return result('ambiguous',null,'role-budget');
+    const entries=nodes.map(node=>({node,id:directId(node,'user'),
+      turn:node.closest('[data-turn-key]'),
+      explicit:node.hasAttribute('data-message-id')||!!node.closest(USER_SHELL)}));
+    // A single logical turn can contain several nested role wrappers.
+    // Only replace a weak turn-key fallback with an unambiguous explicit
+    // descendant identity on a single containment chain in the SAME turn.
+    // Never collapse sibling branches, different turn containers or
+    // conflicting explicit identities into one.
     const ids=new Set();
-    for(const node of nodes){
-      const id=directId(node,'user');
-      // An outer role wrapper without its own explicit identity may alias
-      // one nested role carrying the message ID in the same explicit turn.
-      // Never merge independent turns or conflicting explicit identities.
-      const turn=node.closest('[data-turn-key]');
-      const nested=nodes.filter(other=>other!==node&&node.contains(other));
-      if(turn&&!node.hasAttribute('data-message-id')&&!node.closest(USER_SHELL)&&nested.length===1){
-        const inner=nested[0];
-        const innerId=directId(inner,'user');
-        if(inner.closest('[data-turn-key]')===turn&&inner.hasAttribute('data-message-id')&&innerId){
-          ids.add(innerId);continue;
+    for(const entry of entries){
+      const {node,turn,explicit}=entry;
+      let id=entry.id;
+      if(turn&&!explicit){
+        const nested=entries.filter(other=>other!==entry&&node.contains(other.node));
+        if(nested.length){
+          const chain=nested.every(x=>x.turn===turn)&&nested.every(x=>nested.every(y=>
+            x===y||x.node.contains(y.node)||y.node.contains(x.node)));
+          if(chain){
+            const strong=nested.filter(x=>x.explicit);
+            if(strong.some(x=>!x.id))return result('unresolved');
+            const candidates=new Set(strong.map(x=>x.id));
+            if(candidates.size>1)return result('ambiguous',null,'explicit-conflict');
+            if(candidates.size===1)id=[...candidates][0];
+          }
         }
       }
       if(!id)return result('unresolved');
       ids.add(id);
     }
-    return ids.size===1?result('unique',[...ids][0]):result('ambiguous');
+    if(ids.size===1)return result('unique',[...ids][0]);
+    const turns=new Set(entries.map(x=>x.turn));
+    return result('ambiguous',null,turns.size===1&&!turns.has(null)?'same-turn-conflict':'separate-turns');
   }
   function firstUser(main){return firstUserEvidence(main).id;}
   function one(items){return items.length===1?items[0]:null;}
