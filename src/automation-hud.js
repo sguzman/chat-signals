@@ -48,7 +48,10 @@
     'active-response-ambiguous':['Response ownership uncertain','Wait for the response to finish and inspect it before starting again.'],
     'completion-changed':['Completion changed','Inspect the latest response before starting again.'],
     'reply-mismatch':['Response mismatch','Inspect the latest user and assistant messages.'],
-    'marker-changed':['Status marker changed','Review the final status marker. Nothing was retried.'],
+    'marker-changed':['Continuation footer changed','Review the final status and reasoning markers. Nothing was retried.'],
+    'invalid-reasoning':['Invalid reasoning recommendation','Use Medium, High or KEEP.'],
+    'multiple-reasoning':['Conflicting reasoning recommendations','Review the final reasoning footer.'],
+    'misplaced-reasoning':['Reasoning recommendation misplaced','Review the final reasoning footer.'],
     'missing-status':['No final status marker','Check the completed reply for an unambiguous final status marker.'],
     'invalid-marker':['Invalid status marker','Review the final status marker.'],
     'multiple-statuses':['Conflicting status markers','Review the final status marker.'],
@@ -78,6 +81,8 @@
     }
     if(!blocked&&active&&Number.isSafeInteger(snapshot.count)&&Number.isSafeInteger(snapshot.max)&&snapshot.count>=0&&snapshot.max>=1&&snapshot.max<=100&&snapshot.count<=snapshot.max)
       detail+=` — ${snapshot.count}/${snapshot.max} manual follow-ups`;
+    if(!blocked&&phase==='ready'&&['MEDIUM','HIGH','KEEP'].includes(snapshot.reasoning))
+      detail+=' — '+(snapshot.reasoning==='KEEP'?'Keep current reasoning':'Recommended reasoning: '+(snapshot.reasoning==='MEDIUM'?'Medium':'High'));
     const reason=snapshot?.reason;
     if(!blocked&&phase==='stopped'&&Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
       detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
