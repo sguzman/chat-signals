@@ -142,3 +142,50 @@ test('restored intent only monitors a new trusted manual epoch after rechecking 
  assert.equal(started.length,1,'global pause invalidates pending read');
  bridge.dispose();
 });
+
+
+test('new chat saves intent only after trusted assignment and registration',async()=>{
+ const oldColor=globalThis.ChatSignalsColor,oldNav=globalThis.ChatSignalsRolloverNavigation,oldEvidence=globalThis.ChatSignalsRolloverEvidence;
+ globalThis.ChatSignalsColor={identity:url=>url.includes('/c/')?{key:url}:null};
+ globalThis.ChatSignalsRolloverNavigation={};
+ globalThis.ChatSignalsRolloverEvidence={scopeFromURL:()=>({kind:'chat',scope:null}),create:()=>({clear(){}})};
+ try{
+   for(const scenario of ['registered','unavailable','stop','pause','navigate']){
+     let handlers,view,registration='pending',starts=0,requests=[],live=null,user=null,serial=0;
+     const editor={},send={},main={querySelector:()=>null};
+     const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
+     const win={location:{href:'https://chatgpt.com/'},navigator:{locks:{}},
+       setTimeout:()=>++serial,clearTimeout(){},addEventListener(){},removeEventListener(){}};
+     const owner={live:()=>live,intentStatus:()=> 'unavailable',intentRegistration:()=>registration,
+       intentMessage:action=>{requests.push(action);return Promise.resolve({ok:true,intent:'await-manual'});}};
+     const Runtime={create:({update})=>({start(prefs,options){starts++;assert.equal(options.firstSubmission,true);update({phase:'active',count:0,max:prefs.max});return true;},stop(reason){update({phase:'stopped',reason});},wake(){},dispose(){}})};
+     const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,DOM:{
+       mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),
+       pair:()=>({user,assistant:null,afterUser:false,body:null}),firstUser:()=>user},
+       Controller:{create:()=>({})},Core:{},Runtime,HUD:{mount:async x=>{handlers=x;return {update:v=>{view=v},dispose(){}}}},
+       Settings:{createStore:()=>({})}}});
+     await bridge.mount();
+     assert.equal(handlers.onStart({max:30}),true,scenario+' Start');
+     assert.equal(requests.length,0,'no landing persistence');
+     assert.equal(bridge.newChatSubmit({type:'click',isTrusted:false,target:{closest:()=>send}}),false);
+     assert.equal(bridge.newChatSubmit({type:'click',isTrusted:true,target:{closest:()=>send}}),true);
+     win.location.href='https://chatgpt.com/c/synthetic-assigned';
+     assert.equal(bridge.routeChanged(win.location.href),true);
+     live={route:win.location.href,document:'synthetic-doc',leaseKey:'synthetic-lock',main,stop:false,notice:false};
+     user='u1';
+     const pub=changed=>bridge.publish({route:live.route,document:live.document,ready:true,state:{phase:'submitted',reason:'user-submit-intent',epoch:1,changed,confidence:'observed'}});
+     pub(1);
+     assert.equal(view.newChatCheck,'registration');
+     assert.equal(starts,0);assert.equal(requests.length,0);
+     if(scenario==='stop')handlers.onStop();
+     if(scenario==='pause')bridge.pause(true);
+     if(scenario==='navigate'){win.location.href='https://chatgpt.com/c/synthetic-other';bridge.routeChanged(win.location.href);}
+     registration=scenario==='unavailable'?'unavailable':'registered';
+     pub(2);await Promise.resolve();await Promise.resolve();
+     assert.equal(starts,['registered','unavailable'].includes(scenario)?1:0,scenario);
+     assert.equal(requests.filter(x=>x==='arm').length,scenario==='registered'?1:0,scenario+' arm count');
+     if(scenario==='registered')assert.equal(view.intentStatus,'await-manual');
+     bridge.dispose();
+   }
+ }finally{globalThis.ChatSignalsColor=oldColor;globalThis.ChatSignalsRolloverNavigation=oldNav;globalThis.ChatSignalsRolloverEvidence=oldEvidence;}
+});
