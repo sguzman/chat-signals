@@ -26,7 +26,7 @@
     'new-chat-scope-mismatch':['Assigned conversation scope did not match','The assigned route is not in the original armed scope, or the startup transition was not verified. No automatic submission occurred.'],
     'new-chat-unsafe':['New chat could not be verified','Open an empty chat, arm it, and manually send the first prompt. No automatic submission occurred.'],
     'new-chat-phase':['First response state could not be verified','The assigned chat did not expose a supported first-response phase. No automatic submission occurred.'],
-    'new-chat-first-user':['First message identity could not be verified','The observed first user turn did not match the submitted turn. No automatic submission occurred.'],
+    'new-chat-first-user':['First message identity could not be verified','The unique first user identity differed from the current response witness. No automatic submission occurred.'],
     'new-chat-timeout':['New chat assignment timed out','The assigned chat route was not observed. Check the conversation before starting again.'],
     'new-chat-evidence-timeout':['First reply ownership could not be verified','The chat route was assigned, but the first submission could not be tied to a recognized user turn. No automatic send.'],
     'new-chat-arm-expired':['New chat arming expired','Start again when ready to send the first prompt.'],
@@ -63,7 +63,7 @@
     'CONTEXT_LIMIT':['Context handoff required','Use the verified handoff offer if available, otherwise prepare a checkpoint manually.']
   });
   const firstTurnChecks=Object.freeze({
-    'live-snapshot':'Live snapshot unavailable',notice:'Site notice present',historical:'Historical response evidence',epoch:'First response epoch not established','user-identity':'Current user identity not resolved',registration:'Waiting for assigned conversation registration'
+    'live-snapshot':'Live snapshot unavailable',notice:'Site notice present',historical:'Historical response evidence',epoch:'First response epoch not established','user-identity':'Current user identity not resolved','first-user-missing':'First user turn not mounted','first-user-unresolved':'First user identity not hydrated','first-user-ambiguous':'Multiple first-user identities remain ambiguous',registration:'Waiting for assigned conversation registration'
   });
   function diagnostic(reason){
     return Object.prototype.hasOwnProperty.call(recovery,reason)?recovery[reason]:null;
