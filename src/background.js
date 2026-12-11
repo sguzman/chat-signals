@@ -9,6 +9,7 @@
   if(!root.ChatSignalsAutomationRegistry&&typeof importScripts==='function')importScripts('automation-registry.js');
   if(typeof importScripts==='function'&&!root.ChatSignalsRolloverWorker)importScripts('rollover-checkpoint.js','rollover-evidence.js','rollover-navigation.js','rollover-broker.js','rollover-worker.js');
   if(!root.ChatSignalsAutomationIntent&&typeof importScripts==='function')importScripts('automation-intent.js');
+  if(typeof importScripts==='function'&&!root.ChatSignalsAutomationLease)importScripts('automation-lease.js');
   const intentPolicy=root.ChatSignalsAutomationIntent;
   const automationMetadata=root.ChatSignalsAutomationMetadata,automationRegistry=root.ChatSignalsAutomationRegistry;
   const colors=root.ChatSignalsColor;
@@ -236,6 +237,20 @@
   }
   // Browser-owned tab context, never inferred from URL or active window.
   const firefoxContext=typeof chrome.runtime.getBrowserInfo==='function'||typeof root.browser?.runtime?.getBrowserInfo==='function';
+  // Firefox's isolated content-script Web Locks callback fails even for
+  // void return values. Use extension-private reminder ownership instead.
+  // A live port is the lease; worker teardown disconnects the client.
+  if(firefoxContext&&root.ChatSignalsAutomationLease&&chrome.runtime.onConnect){
+    const broker=root.ChatSignalsAutomationLease.broker({authorize:(sender,payload)=>serialize(async()=>{
+      if(sender?.id!==chrome.runtime.id||sender.frameId!==0||!Number.isInteger(sender.tab?.id)||
+         !/^https:\/\/chatgpt\.com\//.test(sender.url||''))return false;
+      const route=await liveRoute(sender.tab.id),identity=route&&colors.identity('https://chatgpt.com'+route);
+      const slot=(await readIntentSlots())[String(sender.tab.id)];
+      return Boolean(identity&&colors.hash(identity.key)===payload.key&&slot?.key===payload.key&&
+        slot.documentToken===payload.documentToken&&slot.automationScope===payload.scope);
+    })});
+    chrome.runtime.onConnect.addListener(port=>{broker.attach(port);});
+  }
   function handoffTab(id){
     return new Promise(resolve=>{try{chrome.tabs.get(id,tab=>resolve(chrome.runtime.lastError?null:tab||null));}catch{resolve(null);}});
   }
