@@ -104,3 +104,41 @@ test('intent acknowledgments never start or resurrect a monitored cycle',async()
    assert.equal(starts,4,'only explicit Start calls runtime');
  }finally{globalThis.ChatSignalsColor=previousColor;}
 });
+
+test('restored intent only monitors a new trusted manual epoch after rechecking storage',async()=>{
+ let callbacks,view,started=[],requests=[],user='u1',assistant='a1';
+ const editor={contains:()=>false},send={};
+ const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
+ const win={location:{href:'https://chatgpt.com/c/synthetic-resume'},navigator:{locks:{}},addEventListener(){},removeEventListener(){}};
+ const live={route:'r',document:'d',leaseKey:'lock',main:{},assistant:{},assistantToken:1,actionToken:2,stop:false,notice:false};
+ const owner={live:()=>live,intentStatus:()=> 'await-manual',intentMessage:action=>new Promise(resolve=>requests.push({action,resolve}))};
+ const runtime={start(prefs,options){started.push({prefs,options});return true;},wake(){},stop(){},dispose(){}};
+ const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,
+   DOM:{pair:()=>({user,assistant,afterUser:true,body:{}}),composer:()=>({unique:true,editor,send,enabledSend:true})},
+   Controller:{create:()=>({})},Core:{},Runtime:{create:()=>runtime},
+   HUD:{mount:async x=>{callbacks=x;return {update:v=>{view=v},dispose(){}}}},
+   Settings:{createStore:()=>({read:async()=>({})}),runSettings:()=>({max:30,prepareDraft:true,rolloverOffer:true})}}});
+ const pub=(phase,reason,epoch,changed,restoredEpoch=null)=>bridge.publish({route:'r',document:'d',ready:true,restoredEpoch,state:{phase,reason,epoch,changed,confidence:'observed'}});
+ const event={type:'click',isTrusted:true,target:{closest:()=>send}};
+ const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+ await bridge.mount();pub('finished','restored-finished-unverified',1,1,1);
+ assert.equal(started.length,0);
+ assert.equal(bridge.manualIntentSubmit({...event,isTrusted:false}),false);
+ assert.equal(bridge.manualIntentSubmit(event),true);
+ assert.equal(requests[0].action,'read');
+ requests[0].resolve({ok:true,intent:'await-manual'});await flush();
+ assert.equal(started.length,0,'no new epoch');
+ assert.equal(bridge.manualIntentSubmit(event),true);
+ user='u2';pub('submitted','user-submit-intent',2,2);
+ requests[1].resolve({ok:true,intent:'await-manual'});await flush();
+ assert.equal(started.length,1);
+ assert.equal(started[0].prefs.prepareDraft,false);
+ assert.equal(started[0].prefs.rolloverOffer,false);
+ assert.equal(started[0].options.manualBaseline.evidence.epoch,1);
+ pub('finished','fresh-assistant-terminal-action',2,3);
+ assert.equal(bridge.manualIntentSubmit(event),true);
+ pub('submitted','user-submit-intent',3,4);
+ bridge.pause(true);requests[2].resolve({ok:true,intent:'await-manual'});await flush();
+ assert.equal(started.length,1,'global pause invalidates pending read');
+ bridge.dispose();
+});
