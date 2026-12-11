@@ -103,7 +103,7 @@
       detail+=' — '+firstTurnChecks[snapshot.newChatCheck];
     const guidance=phase==='stopped'&&!blocked?(advice?.[1]||(reason==='stopped'?'':'Inspect the latest response and draft before starting again. No automatic retry.')):'';
     const intent=snapshot?.intentStatus;
-    if(!blocked&&intent==='await-manual'&&!active)detail+=' — Saved intent; Start to monitor a fresh manual turn';
+    if(!blocked&&intent==='await-manual'&&!active)detail+=' — Saved intent; send a fresh manual turn for reminders, or Start';
     if(!blocked&&intent==='suspended')detail+=' — Saved intent belongs to another conversation';
     if(intent==='saving')detail+=' — Saving intent';
     if(intent==='clearing')detail+=' — Clearing intent';
