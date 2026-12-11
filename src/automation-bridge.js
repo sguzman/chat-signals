@@ -247,7 +247,9 @@
      newChat=null;
      // The first manual submission has already happened; arm against its
      // observed epoch-zero baseline only after acquiring the assigned lock.
-     startWithIntent(prefs,{firstSubmission:true},registration==='registered');
+     startWithIntent(prefs,{firstSubmission:true,verifyFirst:current=>{
+       const first=firstUserProof();return Boolean(first.id&&first.id===current.evidence.user);
+     }},registration==='registered');
    }
    function provisionalRoute(url){
      // A trusted manual first Send may leave the original landing before
@@ -450,18 +452,21 @@
      const active=doc.activeElement;
      return {...c,focusSafe:!active||active===doc.body||active===doc.documentElement||active===c.editor};
    }
-   function insert(editor,text){
+   function insert(editor,text,verifyFirst=null){
      if(text!=='continue'||!editor?.isConnected||!connected()||legacy())return false;
      const before=read();
-     if(!before?.evidence.freshTerminal||before.stopVisible||before.notice)return false;
+     if(!before?.evidence.freshTerminal||before.stopVisible||before.notice||
+        (verifyFirst&&verifyFirst(before)!==true))return false;
      effect=true;
      try{
        if(doc.activeElement&&doc.activeElement!==doc.body&&doc.activeElement!==doc.documentElement&&doc.activeElement!==editor)return false;
        editor.focus({preventScroll:true});
        const after=read();
        if(!after||after.evidence.route!==before.evidence.route||after.evidence.document!==before.evidence.document||
-          after.evidence.epoch!==before.evidence.epoch||after.evidence.assistant!==before.evidence.assistant||
-          !after.evidence.freshTerminal||after.stopVisible||after.notice)return false;
+          after.evidence.epoch!==before.evidence.epoch||after.evidence.user!==before.evidence.user||
+          after.evidence.assistant!==before.evidence.assistant||after.evidence.afterUser!==true||
+          !after.evidence.freshTerminal||after.stopVisible||after.notice||
+          (verifyFirst&&verifyFirst(after)!==true))return false;
        const c=composer({stopVisible:false,manualInterference:false,expectedEditor:editor});
        if(doc.activeElement!==editor||!c.sameEditor||!c.unique||!c.empty||!c.attachmentFree||c.legacyHUD)return false;
        if(doc.execCommand('insertText',false,text)!==true)return false;
@@ -482,7 +487,7 @@
      if(handoff)clearHandoff('manual-interference');
      clearReview();
      if(e.target?.closest?.('button[data-testid="stop-button"],button[data-testid="retry-button"],button[data-testid="regenerate-response-button"]')){
-       runtime.manual({explicitCancel:true});return;
+       cancelNewChat('manual-interference');runtime.manual({explicitCancel:true});return;
      }
      const key=e.type==='keydown';
      if(key&&['Shift','Control','Meta','Alt','Tab','Escape'].includes(e.key))return;
