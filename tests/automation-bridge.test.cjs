@@ -57,7 +57,7 @@ test('intent acknowledgments never start or resurrect a monitored cycle',async()
    const owner={intentStatus:()=> 'await-manual',intentMessage:action=>new Promise(resolve=>requests.push({action,resolve})),
      live:()=>null,metadata(){}};
    const Runtime={create:({update})=>({
-     start(){starts++;update({phase:'armed',count:0,max:30});return true;},
+     start(prefs,options){starts++;update({phase:'armed',count:0,max:30});options.onArmed?.();return true;},
      stop(reason='stopped'){stops++;update({phase:'stopped',reason});},
      dispose(){disposed=true;},wake(){},manual(){}
    })};
@@ -158,7 +158,7 @@ test('new chat saves intent only after trusted assignment and registration',asyn
        setTimeout:()=>++serial,clearTimeout(){},addEventListener(){},removeEventListener(){}};
      const owner={live:()=>live,intentStatus:()=> 'unavailable',intentRegistration:()=>registration,
        intentMessage:action=>{requests.push(action);return Promise.resolve({ok:true,intent:'await-manual'});}};
-     const Runtime={create:({update})=>({start(prefs,options){starts++;assert.equal(options.firstSubmission,true);update({phase:'active',count:0,max:prefs.max});return true;},stop(reason){update({phase:'stopped',reason});},wake(){},dispose(){}})};
+     const Runtime={create:({update})=>({start(prefs,options){starts++;assert.equal(options.firstSubmission,true);update({phase:'active',count:0,max:prefs.max});options.onArmed?.();return true;},stop(reason){update({phase:'stopped',reason});},wake(){},dispose(){}})};
      const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,DOM:{
        mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),
        pair:()=>({user,assistant:null,afterUser:false,body:null}),firstUser:()=>user},
@@ -245,4 +245,25 @@ test('first-turn uncertainty preserves the narrow assignment gates and times out
      bridge.dispose();
    }
  }finally{globalThis.ChatSignalsColor=oldColor;globalThis.ChatSignalsRolloverNavigation=oldNav;globalThis.ChatSignalsRolloverEvidence=oldEvidence;}
+});
+
+
+test('explicit Start saves intent only after confirmed arming and rejects late callbacks',async()=>{
+ const old=globalThis.ChatSignalsColor;globalThis.ChatSignalsColor={identity:()=>({key:'synthetic'})};
+ try{
+   for(const scenario of ['denied','confirmed','stop','pause','route','dispose']){
+     let handlers,view,confirm,requests=[];
+     const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
+     const win={location:{href:'https://chatgpt.com/c/synthetic'},navigator:{locks:{}},addEventListener(){},removeEventListener(){}};
+     const bridge=api.create({doc,win,storage:{},owner:{live:()=>null,intentStatus:()=> 'disarmed',intentMessage:action=>{requests.push(action);return Promise.resolve({ok:true,intent:action==='arm'?'await-manual':'disarmed'});}},modules:{Observer:observer,DOM:{},Controller:{create:()=>({})},Core:{},Settings:{createStore:()=>({})},Runtime:{create:({update})=>({start(prefs,options){confirm=options.onArmed;update({phase:'acquiring'});if(scenario==='denied')update({phase:'stopped',reason:'lease-unavailable'});return true;},stop(){update({phase:'stopped'});},wake(){},dispose(){}})},HUD:{mount:async x=>{handlers=x;return {update:v=>{view=v},dispose(){}}}}}});
+     await bridge.mount();handlers.onStart({max:30});assert.equal(requests.length,0,scenario+' no premature save');
+     if(scenario==='stop')handlers.onStop();
+     if(scenario==='pause')bridge.pause(true);
+     if(scenario==='route')bridge.routeChanged('https://chatgpt.com/c/synthetic-other');
+     if(scenario==='dispose')bridge.dispose();
+     if(scenario!=='denied')confirm();
+     assert.equal(requests.filter(x=>x==='arm').length,scenario==='confirmed'?1:0,scenario+' arm writes');
+     bridge.dispose();
+   }
+ }finally{globalThis.ChatSignalsColor=old;}
 });
