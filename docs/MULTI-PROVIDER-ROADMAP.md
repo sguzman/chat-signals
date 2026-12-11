@@ -29,8 +29,8 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | --- | --- | --- |
 | A01 | Baseline, native parity audit and durable roadmap | Complete |
 | A02 | Reasoning footer and recommendation parity; attachment marker regression | Advisory/attachment automated gates passed; selector actuation deferred, live QA pending |
-| A03 | Persistent armed intent with safe pause/resume | In progress: isolated intent policy and tests |
-| A04 | HUD usability parity | Pending |
+| A03 | Persistent armed intent with safe pause/resume | Implemented; automated gates passed; reminder-only restore, live QA at A06 |
+| A04 | HUD usability parity | In progress: compact HUD |
 | A05 | First-turn detection and diagnostics regression | Pending |
 | A06 | Exact candidate checks and batched authenticated spare-profile QA | Pending |
 | A07 | Reproducible packaging and signed-install candidate; signing requires user action if needed | Pending |
@@ -59,7 +59,7 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 
 ## Verification and handoff
 
-Use synthetic fixtures and pinned CI; do not publish private inputs. Test no submission, read-only behavior, nonempty drafts, attachments, cancellation, reload, route changes, locks, provider isolation, stale/duplicate reviews, explicit transfer approval, and no content persistence. Reviewer output is untrusted advisory text, not a command, authorization marker, or source of automation state. No changes to browser behavior in this documentation checkpoint. Next: A03 background integration using the checkpoint below; A02 selector actuation remains explicitly open. Read AGENTS.md and applicable state/architecture docs before altering detection. Update this file with exact commit, test and QA evidence at each milestone. Existing manual-first roadmap and QA remain authoritative for historical gates; latest exact-commit CI corrects their older pending-CI notes.
+Use synthetic fixtures and pinned CI; do not publish private inputs. Test no submission, read-only behavior, nonempty drafts, attachments, cancellation, reload, route changes, locks, provider isolation, stale/duplicate reviews, explicit transfer approval, and no content persistence. Reviewer output is untrusted advisory text, not a command, authorization marker, or source of automation state. No changes to browser behavior in this documentation checkpoint. Next: A04 HUD usability; A02 selector actuation remains explicitly open. Read AGENTS.md and applicable state/architecture docs before altering detection. Update this file with exact commit, test and QA evidence at each milestone. Existing manual-first roadmap and QA remain authoritative for historical gates; latest exact-commit CI corrects their older pending-CI notes.
 
 
 ### A02 checkpoint
@@ -109,3 +109,9 @@ Implemented restored-intent reminder monitoring (runtime c035ebd, bridge 7d54d3a
 ### A03 assigned-new-chat persistence checkpoint
 
 Exact CI at 8b60bb6 passed all three workflows (checks 48778085429, manifest 48778085372, browser 48778085376). Assigned-new-chat intent persistence implemented at 4acaea6, 1a5f362, 085a9cb, with fixture 5d17597. The explicit landing Start and trusted first Send remain required; no intent is stored for the landing itself. After same-scope assignment and existing first-user/epoch evidence, wait for the assigned registration within the existing first-turn deadline; if registration explicitly fails, retain the ordinary first-turn monitoring path without claiming persistence. Only a successful start request on a registered assigned conversation initiates the intent write. The fixture checks pending registration, successful registration, unavailable registration, Stop, global pause and navigation. Isolated bridge harness passed 102 assertions (using a narrow synthetic URL shim because the JS harness lacks URL); all four files passed syntax checks and exact commit readback. New exact CI and authenticated acceptance are pending. A03 remains open until CI and review of registration/first-turn interactions pass; batch live acceptance at A06. A02 automatic selector actuation remains deferred. No automatic submission, new permissions or production installation.
+
+### A03 automated gate and A04 compact HUD
+
+All three exact-commit workflows at d5437f1 passed: Node checks 48779924983, manifest validation 48779924851, synthetic browser smoke 48779924744. A03 implementation and automated gates are closed; authenticated Firefox acceptance remains at A06. Restored monitoring is reminder-only, and session intent is not promised across browser restart. A02 selector actuation remains deferred.
+
+A04 begins with a document-local, trusted compact/expand control, accessible name and expanded state, no stored preference or run mutation. Status, Start and Stop remain visible and update while compact; optional details/settings are hidden without destroying current state. No automatic submission or new permissions. Regression fixture exercises mounted HUD, trusted/untrusted toggles, live countdown, Stop, duplicate guard and disposal. Isolated HUD harness 134 assertions passed. Full CI pending. Next: viewport-bounded dragging and a reversible, safe dismissal control, browser fixture and final A04 gates.
