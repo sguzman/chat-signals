@@ -28,7 +28,7 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | ID | Deliverable | State |
 | --- | --- | --- |
 | A01 | Baseline, native parity audit and durable roadmap | Complete |
-| A02 | Reasoning footer and recommendation parity; attachment marker regression | Next |
+| A02 | Reasoning footer and recommendation parity; attachment marker regression | In progress: advisory and narrow file-card support implemented |
 | A03 | Persistent armed intent with safe pause/resume | Pending |
 | A04 | HUD usability parity | Pending |
 | A05 | First-turn detection and diagnostics regression | Pending |
@@ -59,4 +59,13 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 
 ## Verification and handoff
 
-Use synthetic fixtures and pinned CI; do not publish private inputs. Test no submission, read-only behavior, nonempty drafts, attachments, cancellation, reload, route changes, locks, provider isolation, stale/duplicate reviews, explicit transfer approval, and no content persistence. Reviewer output is untrusted advisory text, not a command, authorization marker, or source of automation state. No changes to browser behavior in this documentation checkpoint. Next: A02, beginning with pure parser tests and current renderer contract. Read AGENTS.md and applicable state/architecture docs before altering detection. Update this file with exact commit, test and QA evidence at each milestone. Existing manual-first roadmap and QA remain authoritative for historical gates; latest exact-commit CI corrects their older pending-CI notes.
+Use synthetic fixtures and pinned CI; do not publish private inputs. Test no submission, read-only behavior, nonempty drafts, attachments, cancellation, reload, route changes, locks, provider isolation, stale/duplicate reviews, explicit transfer approval, and no content persistence. Reviewer output is untrusted advisory text, not a command, authorization marker, or source of automation state. No changes to browser behavior in this documentation checkpoint. Next: finish A02 using the checkpoint below. Read AGENTS.md and applicable state/architecture docs before altering detection. Update this file with exact commit, test and QA evidence at each milestone. Existing manual-first roadmap and QA remain authoritative for historical gates; latest exact-commit CI corrects their older pending-CI notes.
+
+
+### A02 checkpoint
+
+- Strict optional reasoning footer, bound to the same schedule and fresh reply: 9eb54c5, 430e437. Isolated policy harness: 98 assertions passed.
+- Native advisory recommendation retained through Ready and cleared on next fresh turn or Stop; allowlisted HUD presentation: 4d01f60, 8ac00f8, df9d955, 900bd5a. Isolated controller/HUD harness: 144 assertions passed.
+- Narrow trailing attachment classification, inspired by the documented standalone structural fixture (not copied code): 2cfa3cc, 3cd6335, 60a05f5, 398ab55. Isolated core and structural DOM harness: 131 assertions passed, including extra prose, unknown shapes, mismatched extension, duplicate markers and footer placement. Only a content-free attachment kind crosses into policy; no filename storage or publication. Supported shape is deliberately narrower than the standalone parser: nested DIV/SPAN flex card, overflow evidence, titled/truncated filename and allowlisted matching type; other variants remain fail-closed.
+- All source/test writes above were read back at their exact commits and matched. Exact-commit workflow query at 398ab55 returned no runs yet; full Node and synthetic browser gates are unverified. No authenticated acceptance, production install, or new browser permission.
+- Remaining: inspect exact CI and fix any regressions; test attachment behavior in real synthetic renderer and review bounded card recognition; assess reasoning-control parity against supported interface and existing user-reviewed dry-run invariant. No automatic submission or selector effects added. Keep recommendations advisory unless a supported, explicitly authorized selector operation is established. Advance to A03 only after the A02 automated gates are satisfied; batch live acceptance at A06.
