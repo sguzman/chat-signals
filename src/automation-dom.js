@@ -99,7 +99,11 @@
           else shells.add(value);
         }
       }
-      if(!malformed&&raw.size===1&&shells.size===1){
+      // Do not let directId's shell precedence conceal a conflicting
+      // explicit ID on another nested role.
+      if(malformed)return result('unresolved');
+      if(shells.size>1||(shells.size&&raw.size>1))return result('ambiguous',null,'explicit-conflict');
+      if(raw.size===1&&shells.size===1){
         const deepest=entries.find(x=>entries.every(y=>x===y||y.node.contains(x.node)));
         const aliases=new Set(['user:'+ [...raw][0],'user:shell:'+ [...shells][0]]);
         const weak='user:turn:'+wrapper.getAttribute('data-turn-key');
