@@ -184,6 +184,9 @@
       const r=host.getBoundingClientRect();
       place(position?.x??win.innerWidth-r.width-12,position?.y??win.innerHeight-r.height-96,position!==null);
     }
+    // Local UI changes (including an expanded checkpoint preview) may
+    // change height without a runtime publication or window resize.
+    function feedback(element,message){element.textContent=message;fitPosition();}
     function endDrag(){
       const id=drag?.id;drag=null;
       if(id!==undefined)try{if(move.hasPointerCapture(id))move.releasePointerCapture(id);}catch{/* capture already lost */}
@@ -259,9 +262,9 @@
       prefs=settings.normalize({...prefs,[key]:value});syncInputs();render();
       // Serialize changes in this HUD. The run gets a separate immutable snapshot.
       writeChain=writeChain.then(()=>store.write(key,value)).then(()=>{
-        if(!disposed)notice.textContent='';
+        if(!disposed)feedback(notice,'');
       },()=>{
-        if(!disposed)notice.textContent='Preference not saved — current tab only.';
+        if(!disposed)feedback(notice,'Preference not saved — current tab only.');
       });
     }
     for(const [key,labelText] of [['max','Max manual follow-ups'],['delay','Delay (seconds)'],['waitMinutes','Default wait (minutes)']]){
@@ -283,7 +286,7 @@
     for(const [button,direction] of [[up,'up'],[down,'down']])button.addEventListener('click',e=>{
       if(!e.isTrusted||disposed||tools.hidden||button.disabled||prefs.messageJump!==true)return;
       let result;try{result=onMessageJump(direction);}catch{result='unavailable';}
-      notice.textContent=result==='moved'?'':result==='boundary'?'No further mounted message in that direction.':result==='legacy'?'Disable the legacy message-jump script first.':'Message navigation unavailable.';
+      feedback(notice,result==='moved'?'':result==='boundary'?'No further mounted message in that direction.':result==='legacy'?'Disable the legacy message-jump script first.':'Message navigation unavailable.');
     });
     const copyLabel=add(panel,'label','Sticky copy (visible block)');
     const copyToggle=add(copyLabel,'input');copyToggle.type='checkbox';inputs.set('stickyCopy',copyToggle);
@@ -291,7 +294,7 @@
     stickyCopy.addEventListener('click',e=>{
       if(!e.isTrusted||disposed||stickyCopy.hidden||stickyCopy.disabled||prefs.stickyCopy!==true)return;
       let result;try{result=onStickyCopy();}catch{result='unavailable';}
-      notice.textContent=result==='requested'?'Native Copy requested.':result==='legacy'?'Disable the legacy sticky-copy script first.':result==='ambiguous'?'No uniquely visible copyable block.':'Native block Copy unavailable.';
+      feedback(notice,result==='requested'?'Native Copy requested.':result==='legacy'?'Disable the legacy sticky-copy script first.':result==='ambiguous'?'No uniquely visible copyable block.':'Native block Copy unavailable.');
     });
     const attachmentLabel=add(panel,'label','Clipboard text attachment');
     const attachmentToggle=add(attachmentLabel,'input');attachmentToggle.type='checkbox';inputs.set('textAttachment',attachmentToggle);
@@ -303,7 +306,7 @@
         const result=await onTextAttachment();
         const messages={requested:'Attachment requested. Verify the file chip before sending.',uncertain:'Upload uncertain. Check the composer; do not retry blindly.',clipboard:'Clipboard access unavailable or denied.',empty:'Clipboard has no text.', 'too-large':'Clipboard text exceeds the 1 MiB limit.',changed:'Conversation or composer changed. Nothing attached.',legacy:'Disable the legacy attachment script first.'};
         if(!disposed)notice.textContent=messages[result]||'No unique compatible empty file input. Use the site attachment control.';
-      }catch{if(!disposed)notice.textContent='Attachment unavailable.';}
+      }catch{if(!disposed)feedback(notice,'Attachment unavailable.');}
       finally{busy=false;render();}
     });
     const table=add(panel,'table'),head=add(add(table,'thead'),'tr');
@@ -325,74 +328,75 @@
       if(!e.isTrusted||disposed||start.disabled||doc.getElementById(LEGACY))return;
       busy=true;render();
       try{await onStart(settings.runSettings(prefs));}
-      catch{if(!disposed)notice.textContent='Could not start automation.';}
+      catch{if(!disposed)feedback(notice,'Could not start automation.');}
       finally{busy=false;render();}
     });
     stop.addEventListener('click',e=>{
       if(!e.isTrusted||disposed||stop.disabled)return;
-      try{onStop();}catch{notice.textContent='Stop failed — reload this tab before retrying.';}
+      try{onStop();}catch{feedback(notice,'Stop failed — reload this tab before retrying.');}
     });
+    function clearCheckpointPreview(){preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;feedback(handoffFeedback,'');}
     checkpoint.addEventListener('input',e=>{
       if(!e.isTrusted)return;
-      preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;handoffFeedback.textContent='';
+      clearCheckpointPreview();
     });
     prepare.addEventListener('click',e=>{
       if(!e.isTrusted||disposed||handoffPanel.hidden)return;
       const text=onPrepareCheckpoint(checkpoint.value);
-      if(typeof text!=='string'||!text||text.length>4608){preview.value='';preview.hidden=true;copy.hidden=true;openDestination.hidden=true;handoffFeedback.textContent='Checkpoint unavailable or too long.';return;}
+      if(typeof text!=='string'||!text||text.length>4608){clearCheckpointPreview();feedback(handoffFeedback,'Checkpoint unavailable or too long.');return;}
       preview.value=text;preview.hidden=false;copy.hidden=false;openDestination.hidden=typeof onOpenDestination!=='function';
-      handoffFeedback.textContent='Review this prompt before copying. Open a new chat in the same project and paste it manually.';
+      feedback(handoffFeedback,'Review this prompt before copying. Open a new chat in the same project and paste it manually.');
     });
     copy.addEventListener('click',e=>{
       if(!e.isTrusted||disposed||handoffPanel.hidden||preview.hidden)return;
       // Revalidate the source and ensure the reviewed prompt is unchanged.
       const text=onPrepareCheckpoint(checkpoint.value);
-      if(!text||text!==preview.value){clearCheckpoint();return;}
+      if(!text||text!==preview.value){clearCheckpoint();fitPosition();return;}
       try{
         if(!win.navigator.clipboard?.writeText)throw Error('clipboard-unavailable');
         // Called synchronously within the trusted user gesture.
         Promise.resolve(win.navigator.clipboard.writeText(text)).then(()=>{
-          if(!disposed&&!handoffPanel.hidden)handoffFeedback.textContent='Copied. Paste into the new chat manually; automation remains stopped.';
+          if(!disposed&&!handoffPanel.hidden)feedback(handoffFeedback,'Copied. Paste into the new chat manually; automation remains stopped.');
         },()=>{
-          if(!disposed&&!handoffPanel.hidden){preview.focus();preview.select();handoffFeedback.textContent='Clipboard unavailable. Copy the selected prompt manually.';}
+          if(!disposed&&!handoffPanel.hidden){preview.focus();preview.select();feedback(handoffFeedback,'Clipboard unavailable. Copy the selected prompt manually.');}
         });
-      }catch{preview.focus();preview.select();handoffFeedback.textContent='Clipboard unavailable. Copy the selected prompt manually.';}
+      }catch{preview.focus();preview.select();feedback(handoffFeedback,'Clipboard unavailable. Copy the selected prompt manually.');}
     });
     openDestination.addEventListener('click',async e=>{
       if(!e.isTrusted||disposed||handoffPanel.hidden||preview.hidden||openDestination.disabled)return;
       const text=onPrepareCheckpoint(checkpoint.value);
-      if(!text||text!==preview.value){clearCheckpoint();return;}
+      if(!text||text!==preview.value){clearCheckpoint();fitPosition();return;}
       // Checkpoint stays in isolated worker memory until a verified claim.
       openDestination.disabled=true;
       let result;try{result=await onOpenDestination(checkpoint.value);}catch{result='uncertain';}
       if(disposed||handoffPanel.hidden)return;
       if(result==='attempted'){
         openDestination.disabled=true;
-        handoffFeedback.textContent='Opening requested. Create a new chat in the same project, then use Receive checkpoint if available. Manual copy remains available.';
+        feedback(handoffFeedback,'Opening requested. Create a new chat in the same project, then use Receive checkpoint if available. Manual copy remains available.');
       }else if(result==='unavailable'){
         render();
-        handoffFeedback.textContent='No unique matching new-chat link found. Open the correct project manually.';
+        feedback(handoffFeedback,'No unique matching new-chat link found. Open the correct project manually.');
       }else{
         openDestination.disabled=true;
-        handoffFeedback.textContent='Navigation uncertain. Check the browser; no automatic retry.';
+        feedback(handoffFeedback,'Navigation uncertain. Check the browser; no automatic retry.');
       }
     });
     receive.addEventListener('click',async e=>{
       if(!e.isTrusted||disposed||receivePanel.hidden||receive.disabled)return;
       receive.disabled=true;
-      try{if(!await onClaimReview()&&!disposed&&!receivePanel.hidden)receiveInfo.textContent='No verified pending handoff. Use manual fallback.';}
-      catch{if(!disposed&&!receivePanel.hidden)receiveInfo.textContent='Handoff unavailable. Use manual fallback.';}
+      try{if(!await onClaimReview()&&!disposed&&!receivePanel.hidden)feedback(receiveInfo,'No verified pending handoff. Use manual fallback.');}
+      catch{if(!disposed&&!receivePanel.hidden)feedback(receiveInfo,'Handoff unavailable. Use manual fallback.');}
       finally{if(!disposed)render();}
     });
     copyReceived.addEventListener('click',e=>{
       if(!e.isTrusted||disposed||copyReceived.hidden||receivePanel.hidden)return;
       const text=onReviewText();
       if(!text||text!==received.value)return;
-      const fallback=()=>{if(!disposed&&!received.hidden){received.focus();received.select();receiveInfo.textContent='Clipboard unavailable. Copy the selected prompt manually.';}};
+      const fallback=()=>{if(!disposed&&!received.hidden){received.focus();received.select();feedback(receiveInfo,'Clipboard unavailable. Copy the selected prompt manually.');}};
       try{
         if(!win.navigator.clipboard?.writeText)throw Error('clipboard-unavailable');
         Promise.resolve(win.navigator.clipboard.writeText(text)).then(()=>{
-          if(!disposed&&!received.hidden)receiveInfo.textContent='Copied. Paste manually; nothing has been sent or armed.';
+          if(!disposed&&!received.hidden)feedback(receiveInfo,'Copied. Paste manually; nothing has been sent or armed.');
         },fallback);
       }catch{fallback();}
     });
@@ -423,7 +427,7 @@
     };
     win.addEventListener('pagehide',dispose,{once:true});
     try{prefs=await store.read();loaded=true;}
-    catch{if(!disposed)notice.textContent='Settings unavailable — automation disabled.';}
+    catch{if(!disposed)feedback(notice,'Settings unavailable — automation disabled.');}
     if(disposed)return null;
     syncInputs();render();
     return Object.freeze({update(snapshot){current=snapshot||{phase:'unavailable'};render();},dispose});
