@@ -1,10 +1,10 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
-## Evidence-backed remediation candidate — focused diagnostic retest
+## Evidence-backed remediation candidate — diagnostic retest completed
 
 Use [candidate fb02ce1c9f83](https://github.com/sguzman/chat-signals/actions/runs/48870936580/artifacts/16565759941) at exact commit `fb02ce1c9f834fb30482384a418dc73852cafc88`. Checks 48870936491, manifest 48870936534, browser/installed-extension 48870936580 all passed. Job 150286914209 confirms 101 DOM assertions per engine, landmark-shell-new startup reaching Ready and successful diagnostic export. Artifact metadata verified: 16565759941, 98145 bytes, matching head, not expired, digest sha256:4e4d7422f50d88dd8f4cc9d2eddb315fd26a22710f29f1e57c0b541c8b0fe11a. Archive bytes not independently inspected.
 
-Replace the temporary diagnostic extension in the disposable profile. In one fresh test chat, record diagnostics, Start and manually submit the previous benign test prompt once. Expected result is verified Ready rather than review-only completion. Download and privately upload the report even on success. This is a focused diagnostic retest, not full acceptance. No production installation or automatic submission; other live QA remains suspended.
+Replace the temporary diagnostic extension in the disposable profile. In one fresh test chat, record diagnostics, Start and manually submit the previous benign test prompt once. Expected result is verified Ready rather than review-only completion. Download and privately upload the report even on success. Retest result: identity proof succeeded and runtime acquired the lock, but subsequently stopped with a generic lease denial label. Full Q02 remains unaccepted. Firefox-specific native Promise lifetime remediation and real installed Firefox test are in progress. Do not repeat this candidate. No production installation or automatic submission; other live QA remains suspended.
 
 ## Diagnostic capture — completed
 
