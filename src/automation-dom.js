@@ -67,17 +67,33 @@
     if(!valid(key)||!actual.matches(kind==='user'?USER:ASSISTANT))return null;
     return kind+':turn:'+key;
   }
-  function firstUser(main){
-    if(!main?.isConnected)return null;
-    const nodes=main.querySelectorAll(USER);
-    if(nodes.length===0||nodes.length>16)return null;
+  function firstUserEvidence(main){
+    const result=(kind,id=null)=>Object.freeze({kind,id});
+    if(!main?.isConnected)return result('missing');
+    const nodes=[...main.querySelectorAll(USER)];
+    if(!nodes.length)return result('missing');
+    if(nodes.length>16)return result('ambiguous');
     const ids=new Set();
     for(const node of nodes){
-      const id=directId(node,'user');if(!id)return null;
+      const id=directId(node,'user');
+      // An outer role wrapper without its own explicit identity may alias
+      // one nested role carrying the message ID in the same explicit turn.
+      // Never merge independent turns or conflicting explicit identities.
+      const turn=node.closest('[data-turn-key]');
+      const nested=nodes.filter(other=>other!==node&&node.contains(other));
+      if(turn&&!node.hasAttribute('data-message-id')&&!node.closest(USER_SHELL)&&nested.length===1){
+        const inner=nested[0];
+        const innerId=directId(inner,'user');
+        if(inner.closest('[data-turn-key]')===turn&&inner.hasAttribute('data-message-id')&&innerId){
+          ids.add(innerId);continue;
+        }
+      }
+      if(!id)return result('unresolved');
       ids.add(id);
     }
-    return ids.size===1?[...ids][0]:null;
+    return ids.size===1?result('unique',[...ids][0]):result('ambiguous');
   }
+  function firstUser(main){return firstUserEvidence(main).id;}
   function one(items){return items.length===1?items[0]:null;}
   function mainScope(doc){
     // Choose the unique conversation landmark rather than the first main.
@@ -294,6 +310,6 @@
     const selected=control.getAttribute('data-selected-reasoning-effort');
     return selected==='medium'?'MEDIUM':selected==='high'?'HIGH':null;
   }
-  root.ChatSignalsAutomationDOM=Object.freeze({pair,firstUser,classifyBlocks,composer,mainScope,reasoningSelection});
+  root.ChatSignalsAutomationDOM=Object.freeze({pair,firstUser,firstUserEvidence,classifyBlocks,composer,mainScope,reasoningSelection});
   if(typeof module==='object'&&module.exports)module.exports=root.ChatSignalsAutomationDOM;
 })(globalThis);
