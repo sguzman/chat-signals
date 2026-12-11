@@ -38,7 +38,7 @@ async function suite(runtime,controller,core,eq){
     function finish(){state={...state,revision:3,phase:'finished',freshTerminal:true,reason:'fresh-assistant-terminal-action',confidence:'inferred'};r.wake();advance(now);}
     return {r,advance,live,finish,nextManual,emitted,offers,lengthOffers,baseline:()=>({leaseKey,evidence:{...state}}),limit:()=>{notice=true;noticeKind='limit';state={...state,phase:'limit',revision:3};r.wake();advance(now);},counts:()=>({clicks,inserts,releases,jobs:jobs.size}),view:()=>view,
       draft:()=>draft,edit:value=>{draft=value},attach:()=>{attachmentFree=false},disableSend:()=>{enabled=false},legacy:()=>{legacy=true},notice:()=>{notice=true},replace:()=>{editor={}},changeMarker:()=>{marker='[[WAITING]]'},
-      lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}}};
+      lateLock:()=>lockCallback?.({}),navigate:()=>{state={...state,route:'other'}},setEvidence:patch=>{state={...state,...patch}}};
   }
   const a=fixture();a.r.start({});check(a.view().phase,'armed','armed');a.advance(0);a.r.manual();check(a.r.snapshot().phase,'armed','initial manual allowed');
   a.live();a.finish();a.advance(1000);check(a.r.snapshot().phase,'delay','schedule');a.advance(3999);check(a.counts().inserts,0,'no early insert');
@@ -119,6 +119,22 @@ async function suite(runtime,controller,core,eq){
   lateResume.r.stop();lateResume.lateLock();
   check(lateResume.r.snapshot().phase,'stopped','late resume lock cannot rearm');
   check(lateResume.counts().jobs,0,'no resumed timer after stop');
+  // Recovered first-turn ownership is rechecked after asynchronous lock grant.
+  for(const fault of ['none','identity','terminal','assistant','proof']){
+    const f=fixture({defer:true});let ok=true,armed=0;
+    f.setEvidence({epoch:1,phase:'finished',historical:false,seenActivity:true,freshTerminal:true,afterUser:true});
+    check(f.r.start({}, {firstSubmission:true,completedFirst:true,verifyFirst:()=>ok,onArmed:()=>armed++}),true,'request recovered terminal lock');
+    if(fault==='identity')f.setEvidence({user:'other'});
+    if(fault==='terminal')f.setEvidence({freshTerminal:false});
+    if(fault==='assistant')f.setEvidence({assistant:'other'});
+    if(fault==='proof')ok=false;
+    f.lateLock();
+    check(armed,fault==='none'?1:0,'completed proof after lease '+fault);
+    if(fault==='none')check(f.r.snapshot().phase,'settling','valid first reply enters strict settling');
+    else check(f.r.snapshot().reason,'new-chat-unsafe','recovery veto '+fault);
+    f.r.stop();
+    check(f.counts().clicks,0,'no submit');
+  }
   return n;
 }
 test('runtime lease, timer and effect sequencing',async()=>{assert.ok(await suite(runtime,controller,core,assert.equal)>=40);});
