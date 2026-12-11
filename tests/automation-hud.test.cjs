@@ -71,3 +71,12 @@ async function suite(settings,hud,assert){
   return count;
 }
 test('native HUD preferences and presentation',async()=>{assert.ok(await suite(settings,hud,assert.equal)>=40);});
+
+test('reasoning advice is allowlisted and shown only in unblocked Ready',()=>{
+ for(const [level,label] of [['MEDIUM','Recommended reasoning: Medium'],['HIGH','Recommended reasoning: High'],['KEEP','Keep current reasoning']]){
+   assert.equal(hud.presentation({phase:'ready',reasoning:level},false).detail.endsWith(label),true);
+   assert.equal(hud.presentation({phase:'active',reasoning:level},false).detail.includes(label),false);
+   assert.equal(hud.presentation({phase:'ready',reasoning:level},true).detail.includes(label),false);
+ }
+ assert.equal(hud.presentation({phase:'ready',reasoning:'unknown'},false).detail,'Ready — review draft and send manually');
+});
