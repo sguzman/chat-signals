@@ -114,6 +114,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       {label:'regular-new',initial:'/',assigned:'/c/synthetic-assigned'},
       {label:'nested-shell-new',initial:'/',assigned:'/c/synthetic-nested-shell',nestedShell:true},
       {label:'mixed-identity-new',initial:'/',assigned:'/c/synthetic-mixed-identity',nestedShell:true,mixedIdentity:true},
+      {label:'landmark-shell-new',initial:'/',assigned:'/c/synthetic-landmark-shell',landmarkShell:true},
       {label:'same-turn-conflict-review',initial:'/',assigned:'/c/synthetic-review-conflict',reviewOnly:true},
       {label:'pending-identity-hydrates',initial:'/',assigned:'/c/synthetic-hydrates',reviewOnly:true,hydrate:true},
       {label:'project-new',initial:'/g/g-p-synthetic/project',assigned:'/g/g-p-synthetic/c/synthetic-assigned'}
@@ -125,7 +126,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           '<form><div id="prompt-textarea" contenteditable="true" role="textbox" style="min-height:24px">Example prompt</div><button type="button" data-testid="send-button">Send</button></form></main></body></html>';
         await firstPage.route('https://chatgpt.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:markup}));
         await firstPage.goto('https://chatgpt.com'+scenario.initial);
-        await firstPage.evaluate(({assigned,nestedShell,mixedIdentity,reviewOnly,hydrate})=>{
+        await firstPage.evaluate(({assigned,nestedShell,mixedIdentity,reviewOnly,hydrate,landmarkShell})=>{
           const fixture={shadow:null,sends:0,arms:0,clears:0,registration:null};
           window.__firstTurnFixture=fixture;
           const original=Element.prototype.attachShadow;
@@ -165,6 +166,10 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
               user.setAttribute('data-turn','user');
               if(mixedIdentity)user.setAttribute('data-message-id','synthetic-fresh-message');
               user.innerHTML='<div data-conversation-role="user"><div data-content-search-unit-key="synthetic-fresh:user">Example prompt</div></div>';
+            }
+            if(landmarkShell){
+              const user=document.querySelector('[data-turn-key="fresh-user"]');
+              user.innerHTML='<aside data-conversation-role="user">Example</aside><div><div data-content-search-unit-key="fixture-shell:user">Example prompt</div></div>';
             }
             if(reviewOnly){
               const user=document.querySelector('[data-turn-key="fresh-user"]');
