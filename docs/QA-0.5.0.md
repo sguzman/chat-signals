@@ -1,10 +1,10 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
-## Third candidate — first-turn-only retest
+## Third rejected candidate (historical)
 
-Use [chat-signals-0.5.0-qa-15c0f24756a8](https://github.com/sguzman/chat-signals/actions/runs/48824255115/artifacts/16543639202) at exact commit `15c0f24756a8b2894a9aa00e7e48f6bc74163962`. All three exact-commit workflows passed: checks 48824255085, manifest 48824255112, browser and installed-extension 48824255115. Artifact metadata verified: 93309 bytes, not expired; reported SHA-256 `1eddded10a46195a649c41378583f6aeda6b91d505648bcad5949b9d1d1c777c`. Archive bytes not independently inspected.
+Historical [chat-signals-0.5.0-qa-15c0f24756a8](https://github.com/sguzman/chat-signals/actions/runs/48824255115/artifacts/16543639202) at exact commit `15c0f24756a8b2894a9aa00e7e48f6bc74163962`. All three exact-commit workflows passed: checks 48824255085, manifest 48824255112, browser and installed-extension 48824255115. Artifact metadata verified: 93309 bytes, not expired; reported SHA-256 `1eddded10a46195a649c41378583f6aeda6b91d505648bcad5949b9d1d1c777c`. Archive bytes not independently inspected.
 
-Replace the temporary add-on in the disposable QA profile only; reload the test page. Retest Q02 only: open a fresh regular chat, click Start, manually send the existing benign test prompt. No delay before manual Send is required. Expect fresh-response monitoring, then Ready and an optional unsent draft. If verification fails, report the exact fixed HUD diagnostic label; no screenshot, raw DOM or private text needed. Q11/Q12 already passed the focused live retest and need not be repeated. No production installation, automatic submission or legacy-script changes.
+Q02 failed at same-turn identity conflict; subsequent attempt reported lock denial and saved intent. Do not retry this candidate. A new exact candidate must pass CI before Q02-only retest. Mixed identity namespace and confirmed-lock persistence changes are in progress. Q11/Q12 already passed focused live retest. No raw DOM, screenshots, IDs or private message contents required. No production installation, automatic submission or legacy-script changes.
 
 ## Second rejected candidate (historical)
 
