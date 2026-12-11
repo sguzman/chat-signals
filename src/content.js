@@ -8,7 +8,7 @@
   const owner={dispose};globalThis.__chatSignalsOwner=owner;
   const tracker=state.create();
   // Native automation is optional at runtime and never armed on load.
-  let automationBridge=null,automationPublisher=null,automationRegisteredScope=0;
+  let automationBridge=null,automationPublisher=null,automationRegisteredScope=0,intentRegistration=null;
   let titleReminder=null;
   const eventAlerts=globalThis.ChatSignalsAlerts?.create();
   // Brief recoverable connection notices should not produce desktop alerts.
@@ -451,9 +451,10 @@
       if(/^#[0-9a-f]{6}$/.test(answer?.hex||''))
         applyHex(answer.hex);
       else applyHex(color.choose(key));
-      if(answer?.automationRegistered===true)automationRegisteredScope=nonce;
+      if(answer?.automationRegistered===true){automationRegisteredScope=nonce;intentRegistration={scope:nonce,status:answer.intent};}
       ready(answer?.restored);
-      automationBridge?.refreshMetadata?.();
+      automationBridge?.registeredIntent?.(intentRegistration?.scope===nonce?intentRegistration.status:'unavailable');
+       automationBridge?.refreshMetadata?.();
     });}catch{applyHex(color.choose(key));ready(null);}
   }
   const STRUCTURAL=ASSISTANT+','+
@@ -632,7 +633,7 @@
     const next=color.identity(location.href);
     if(next?.key!==current?.key){
       cancelInterruptionGrace();
-      automationRegisteredScope=0;
+      automationRegisteredScope=0;intentRegistration=null;
       let bootstrap=false;
       try{bootstrap=automationBridge?.routeChanged?.(location.href)===true;}catch{/* observation remains independent */}
       current=next;currentHex=null;
@@ -714,7 +715,7 @@
         request.scope===routeNonce&&request.key===color.hash(current.key)&&request.documentToken===documentToken&&
         color.identity(location.href)?.key===current.key;
       let stopped=false;
-      if(currentOwner)try{stopped=automationBridge?.pause()===true;}catch{/* no acknowledgement */}
+      if(currentOwner)try{stopped=automationBridge?.pause(request.intentCleared===true)===true;}catch{/* no acknowledgement */}
       reply({stopped});return false;
     }
     if(request?.type==='chat-signals-handoff-source-proof/v1'){
@@ -792,7 +793,9 @@
             reconcile();
           }
         },
-        openHandoff:request=>handoffMessage('chat-signals-handoff-open/v1',request),
+        intentStatus:()=>intentRegistration?.scope===routeNonce?intentRegistration.status:'unavailable',
+         intentMessage:action=>handoffMessage('chat-signals-manual-intent/v1',{action,scope:routeNonce}),
+         openHandoff:request=>handoffMessage('chat-signals-handoff-open/v1',request),
         cancelHandoff:()=>handoffMessage('chat-signals-handoff-cancel/v1'),
         claimHandoff:request=>handoffMessage('chat-signals-handoff-claim/v1',request),
         metadata(view){
