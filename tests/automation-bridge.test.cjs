@@ -189,3 +189,60 @@ test('new chat saves intent only after trusted assignment and registration',asyn
    }
  }finally{globalThis.ChatSignalsColor=oldColor;globalThis.ChatSignalsRolloverNavigation=oldNav;globalThis.ChatSignalsRolloverEvidence=oldEvidence;}
 });
+
+
+test('first-turn uncertainty preserves the narrow assignment gates and times out without arming',async()=>{
+ const oldColor=globalThis.ChatSignalsColor,oldNav=globalThis.ChatSignalsRolloverNavigation,oldEvidence=globalThis.ChatSignalsRolloverEvidence;
+ globalThis.ChatSignalsColor={identity:url=>url.includes('/c/')?{key:url}:null};
+ globalThis.ChatSignalsRolloverNavigation={};
+ globalThis.ChatSignalsRolloverEvidence={scopeFromURL:url=>url.includes('synthetic-foreign')?{kind:'project',scope:'other'}:{kind:'chat',scope:null},create:()=>({clear(){}})};
+ try{
+   for(const scenario of ['unseen','foreign-scope','live-snapshot','notice','historical','epoch','user-identity','first-user-mismatch','phase','registration']){
+     let handlers,view,starts=0,writes=0,live=null,serial=0;
+     const timers=new Map(),editor={},send={},main={querySelector:()=>null};
+     const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
+     const win={location:{href:'https://chatgpt.com/'},navigator:{locks:{}},addEventListener(){},removeEventListener(){},
+       setTimeout(fn,delay){timers.set(++serial,{fn,delay});return serial;},clearTimeout(id){timers.delete(id);}};
+     const owner={live:()=>live,intentStatus:()=> 'unavailable',intentRegistration:()=>scenario==='registration'?'pending':'registered',
+       intentMessage:()=>{writes++;return Promise.resolve({ok:true,intent:'await-manual'});}};
+     const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,
+       DOM:{mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),
+         pair:()=>({user:scenario==='user-identity'?null:'u1',assistant:null,afterUser:false,body:null}),
+         firstUser:()=>scenario==='first-user-mismatch'?'u-other':'u1'},
+       Controller:{create:()=>({})},Core:{},
+       Runtime:{create:()=>({start(){starts++;return true;},stop(){},wake(){},dispose(){}})},
+       HUD:{mount:async x=>{handlers=x;return {update:v=>{view=v},dispose(){}}}},
+       Settings:{createStore:()=>({})}}});
+     await bridge.mount();assert.equal(handlers.onStart({max:30}),true,scenario);
+     if(scenario!=='unseen')assert.equal(bridge.newChatSubmit({type:'click',isTrusted:true,target:{closest:()=>send}}),true);
+     win.location.href='https://chatgpt.com/c/'+(scenario==='foreign-scope'?'synthetic-foreign':'synthetic-assigned');
+     const assigned=bridge.routeChanged(win.location.href);
+     if(['unseen','foreign-scope'].includes(scenario)){
+       assert.equal(assigned,false,scenario);
+       assert.equal(view.reason,scenario==='unseen'?'new-chat-submit-unseen':'new-chat-scope-mismatch');
+     }else{
+       assert.equal(assigned,true,scenario);
+       const route=win.location.href,document='synthetic-document';
+       if(scenario!=='live-snapshot')live={route,document,leaseKey:'synthetic-lock',main,stop:false,notice:scenario==='notice'};
+       const epoch=scenario==='epoch'?2:1;
+       bridge.publish({route,document,ready:true,restoredEpoch:scenario==='historical'?epoch:null,
+         state:{phase:scenario==='phase'?'idle':'submitted',reason:'user-submit-intent',epoch,changed:1,confidence:'observed'}});
+       if(scenario==='first-user-mismatch'||scenario==='phase'){
+         assert.equal(view.reason,scenario==='phase'?'new-chat-phase':'new-chat-first-user');
+       }else{
+         assert.equal(view.newChatCheck,scenario,scenario+' diagnostic');
+         assert.equal(view.phase,'armed');
+         const deadline=[...timers.entries()].find(([,timer])=>timer.delay===30000);
+         assert.ok(deadline,scenario+' bounded deadline exists');
+         timers.delete(deadline[0]);deadline[1].fn();
+         assert.equal(view.reason,'new-chat-evidence-timeout');
+         assert.equal(view.newChatCheck,scenario,'preserve last predicate');
+       }
+     }
+     assert.equal(starts,0,scenario+' no runtime start');
+     assert.equal(writes,0,scenario+' no intent persistence');
+     assert.equal(timers.size,0,scenario+' no remaining startup timer');
+     bridge.dispose();
+   }
+ }finally{globalThis.ChatSignalsColor=oldColor;globalThis.ChatSignalsRolloverNavigation=oldNav;globalThis.ChatSignalsRolloverEvidence=oldEvidence;}
+});
