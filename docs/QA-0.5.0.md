@@ -1,10 +1,10 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
-## Fourth candidate — first-turn and lock remediation retest
+## Fourth rejected candidate — QA suspended
 
-Use [chat-signals-0.5.0-qa-4bd81d0a1c06](https://github.com/sguzman/chat-signals/actions/runs/48831165101/artifacts/16548710167) at exact commit `4bd81d0a1c063078de1eebd2241698257797635e`. All exact-commit workflows passed: checks 48831164701, manifest 48831164707, browser and installed-extension 48831165101. Artifact metadata verified: 93954 bytes, matching head, not expired, reported SHA-256 `8f27184bab3d2a90a32c8efc0012db874a711b2a172e8d28962adf9136021605`. Archive bytes not independently inspected.
+Historical [chat-signals-0.5.0-qa-4bd81d0a1c06](https://github.com/sguzman/chat-signals/actions/runs/48831165101/artifacts/16548710167) at exact commit `4bd81d0a1c063078de1eebd2241698257797635e`. All exact-commit workflows passed: checks 48831164701, manifest 48831164707, browser and installed-extension 48831165101. Artifact metadata verified: 93954 bytes, matching head, not expired, reported SHA-256 `8f27184bab3d2a90a32c8efc0012db874a711b2a172e8d28962adf9136021605`. Archive bytes not independently inspected.
 
-In the disposable QA profile, remove the previous temporary add-on, close its disposable test tabs, load this ZIP and open a fresh regular chat. This avoids old content-script instances and old test-tab locks. Click Start and manually submit the existing benign test prompt once. Expect Watching fresh response and then Ready, optionally with an unsent draft. If it fails, report the exact HUD diagnostic; do not retry, steal locks or submit another prompt to diagnose it. Q11/Q12 already passed live; no repeat of HUD usability tests. No private screenshots or page source. No production installation, automatic submission or legacy changes.
+Q02 again failed at same-turn ambiguity following observed manual submission/assignment; subsequent attempt reported composer not ready. User suspended further QA until repair. Do not ask for another test or package delivery. Q11/Q12 accepted, Q02 unresolved. Source-backed read-only completion fallback is under automated verification; this does not constitute full continuation acceptance. No private screenshots or page source, no production installation or legacy changes.
 
 ## Third rejected candidate (historical)
 
