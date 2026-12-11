@@ -28,13 +28,19 @@
   // The adapter must never flatten quotes, code or nested formatting into plain blocks.
   function parseReply(blocks) {
     if(!Array.isArray(blocks)||!blocks.length||blocks.length>512)return fail('invalid-blocks');
-    let result=null,milestone=-1;
+    let result=null,milestone=-1,reasoning=null,reasoningIndex=-1;
     for(let i=0;i<blocks.length;i++){
       const block=blocks[i];
       if(!block||!['plain','other','candidate'].includes(block.kind))return fail('invalid-block');
       if(block.kind!=='candidate')continue;
       if(typeof block.text!=='string'||block.text.length>80)return fail('invalid-marker');
       const raw=block.text.trim();
+      if(raw.startsWith('[[REASONING')){
+        const match=/^\[\[REASONING: (MEDIUM|HIGH|KEEP)\]\]$/.exec(raw);
+        if(!match)return fail('invalid-reasoning');
+        if(reasoningIndex!==-1)return fail('multiple-reasoning');
+        reasoning=match[1];reasoningIndex=i;continue;
+      }
       if(raw==='[[MILESTONE]]'){
         if(milestone!==-1)return fail('multiple-milestones');
         milestone=i;continue;
@@ -47,7 +53,8 @@
     }
     if(!result)return fail('missing-status');
     if(milestone!==-1&&milestone!==blocks.length-2)return fail('misplaced-milestone');
-    return Object.freeze({kind:'marker',...result,milestone:milestone!==-1});
+    if(reasoningIndex!==-1&&reasoningIndex!==blocks.length-(milestone!==-1?3:2))return fail('misplaced-reasoning');
+    return Object.freeze({kind:'marker',...result,milestone:milestone!==-1,reasoning});
   }
   function countdown(seconds){
     if(!bounded(seconds,0,86400))return null;
@@ -89,12 +96,12 @@
     const dueAt=now+seconds*1000;
     if(!Number.isSafeInteger(dueAt+60000))return fail('invalid-clock');
     return Object.freeze({kind:'schedule',route:run.route,document:run.document,epoch:run.epoch,
-      user:run.user,assistant:evidence.assistant,raw:marker.raw,count:run.count,
+      user:run.user,assistant:evidence.assistant,raw:marker.raw,reasoning:marker.reasoning,count:run.count,
       dueAt,deadline:Math.max(run.deadline,dueAt+60000),seconds,
       source:waiting?(marker.seconds===null?'default':'agent'):'continue',milestone:marker.milestone});
   }
   // Pure revalidation. The caller must synchronously latch the in-flight state
-  // before any DOM send effect and must never retry uncertain delivery.
+  // before any unsent draft insertion; no submission authority exists.
   function authorizeSend(run,evidence,blocks,pending,composer,now,readOnly=false){
     const problem=guard(run,evidence,now);
     if(problem)return fail(problem);
@@ -106,14 +113,14 @@
       return fail('schedule-mismatch');
     if(run.count>=run.settings.max)return fail('budget-exhausted');
     const marker=parseReply(blocks);
-    if(marker.kind!=='marker'||marker.raw!==pending.raw||
+    if(marker.kind!=='marker'||marker.raw!==pending.raw||marker.reasoning!==pending.reasoning||
       !['CONTINUE','WAITING'].includes(marker.status))return fail('marker-changed');
     if(now<pending.dueAt)return Object.freeze({kind:'wait',seconds:Math.ceil((pending.dueAt-now)/1000)});
-    if(readOnly)return Object.freeze({kind:'ready'});
+    if(readOnly)return Object.freeze({kind:'ready',reasoning:marker.reasoning});
     if(!composer||composer.unique!==true||composer.empty!==true||
       composer.attachmentFree!==true||composer.manualInterference!==false||
       composer.stopVisible!==false||composer.legacyHUD!==false)return fail('composer-unsafe');
-    return Object.freeze({kind:'prepare',text:'continue',nextCount:run.count+1});
+    return Object.freeze({kind:'prepare',text:'continue',reasoning:marker.reasoning,nextCount:run.count+1});
   }
   const api=Object.freeze({settings,parseLine,parseReply,countdown,planNext,authorizeSend});
   root.ChatSignalsAutomationCore=api;
