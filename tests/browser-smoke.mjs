@@ -26,6 +26,67 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       assert.ok(Number(result.slice(5))>=23,name+': incomplete automation fixture');
       console.log('PASS '+name+': '+result.slice(5)+' automation DOM assertions');
     }finally{await automation.close();}
+    // Trusted real-browser interaction on an isolated extension-owned HUD.
+    // Retain its closed shadow only in this disposable synthetic fixture.
+    const hudPage=await context.newPage();
+    try{
+      await hudPage.setViewportSize({width:1000,height:700});
+      await hudPage.setContent('<!doctype html><html><body><textarea id="synthetic-composer">unchanged</textarea></body></html>');
+      for(const file of ['src/automation-settings.js','src/automation-hud.js'])
+        await hudPage.addScriptTag({content:await read(file)});
+      await hudPage.evaluate(async()=>{
+        const attach=Element.prototype.attachShadow;
+        let shadow=null;
+        Element.prototype.attachShadow=function(options){
+          const result=attach.call(this,options);
+          if(this.id==='chat-signals-automation-hud')shadow=result;
+          return result;
+        };
+        const counters={start:0,stop:0,write:0};
+        let hud;
+        try{
+          hud=await ChatSignalsAutomationHUD.mount({document,
+            store:{read:async()=>ChatSignalsAutomationSettings.normalize(),write:async()=>{counters.write++;}},
+            onStart:()=>{counters.start++;},onStop:()=>{counters.stop++;}});
+        }finally{Element.prototype.attachShadow=attach;}
+        if(!hud||!shadow)throw Error('synthetic HUD not mounted');
+        window.__hudFixture={hud,shadow,counters};
+        hud.update({phase:'waiting',seconds:42,source:'agent'});
+      });
+      const bounds=()=>hudPage.evaluate(()=>{
+        const r=document.getElementById('chat-signals-automation-hud').getBoundingClientRect();
+        return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};
+      });
+      const point=label=>hudPage.evaluate(label=>{
+        const button=[...__hudFixture.shadow.querySelectorAll('button')].find(b=>b.textContent===label);
+        const r=button.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
+      },label);
+      const initial=await bounds();
+      const handle=await point('↔');
+      await hudPage.mouse.move(handle.x,handle.y);await hudPage.mouse.down();
+      await hudPage.mouse.move(1,1,{steps:5});await hudPage.mouse.up();
+      let rect=await bounds();
+      assert.ok(rect.left>=0&&rect.top>=0&&rect.left<=9&&rect.top<=9,name+': drag clamped to top left');
+      const compact=await point('−');await hudPage.mouse.click(compact.x,compact.y);
+      assert.equal(await hudPage.evaluate(()=>__hudFixture.shadow.getElementById('hud-details').hidden),true);
+      assert.match(await hudPage.evaluate(()=>__hudFixture.shadow.getElementById('status').textContent),/0:42/);
+      await hudPage.evaluate(()=>__hudFixture.shadow.getElementById('hud-move').focus());
+      await hudPage.keyboard.press('ArrowRight');
+      const moved=await bounds();assert.ok(moved.left>=rect.left+15,name+': keyboard moves focused handle');
+      await hudPage.keyboard.press('Home');
+      const restored=await bounds();assert.ok(restored.left>initial.left-1&&restored.top>=initial.top-1,name+': reset anchors to default corner');
+      await hudPage.setViewportSize({width:420,height:320});
+      await hudPage.waitForFunction(()=>{
+        const r=document.getElementById('chat-signals-automation-hud').getBoundingClientRect();
+        return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;
+      });
+      const stop=await point('Stop');await hudPage.mouse.click(stop.x,stop.y);
+      assert.deepEqual(await hudPage.evaluate(()=>__hudFixture.counters),{start:0,stop:1,write:0});
+      assert.equal(await hudPage.locator('#synthetic-composer').inputValue(),'unchanged');
+      await hudPage.evaluate(()=>__hudFixture.hud.dispose());
+      assert.equal(await hudPage.locator('#chat-signals-automation-hud').count(),0);
+      console.log('PASS '+name+': trusted HUD drag, compact, keyboard, reset, resize and Stop');
+    }finally{await hudPage.close();}
     await page.route('https://chatgpt.com/**',route=>route.fulfill({
       contentType:'text/html',body:html,status:200
     }));
