@@ -63,6 +63,10 @@ try{
  separate.innerHTML='<div data-content-search-unit-key="synthetic-first:user"><div data-content-search-unit-key="synthetic-second:user">Example</div></div>';
  eq(dom.firstUserEvidence(main).kind,'ambiguous','a message ID does not erase distinct shell keys');
  owner=setup();
+ const masking=main.querySelector('[data-turn-key="u"]');
+ masking.innerHTML='<div data-content-search-unit-key="synthetic-mask:user"><div data-message-author-role="user" data-message-id="synthetic-one"><div data-message-author-role="user" data-message-id="synthetic-two">Example</div></div></div>';
+ eq(dom.firstUserEvidence(main).kind,'ambiguous','one shell cannot conceal two explicit message IDs');
+ owner=setup();
  const shellOuter=main.querySelector('[data-turn-key="u"]');
  shellOuter.setAttribute('data-turn','user');
  shellOuter.innerHTML='<div data-conversation-role="user"><div data-content-search-unit-key="synthetic-u:user">Example</div></div>';
