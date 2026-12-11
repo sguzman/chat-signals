@@ -1,13 +1,19 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
+## Replacement candidate (focused retest)
+
+Use [chat-signals-0.5.0-qa-47ab6e7dbe7b](https://github.com/sguzman/chat-signals/actions/runs/48816430031/artifacts/16538416901) at exact commit `47ab6e7dbe7b1116387faaf09af5a63320a47a90`. Node checks [48816429816](https://github.com/sguzman/chat-signals/actions/runs/48816429816), manifest [48816429757](https://github.com/sguzman/chat-signals/actions/runs/48816429757), and full browser/installed-extension workflow [48816430031](https://github.com/sguzman/chat-signals/actions/runs/48816430031) passed. Artifact metadata: ID 16538416901, 92840 bytes, not expired, SHA-256 digest reported by GitHub `461ff61ceb10fe8d5535a252660bff7629940b602cb24e1be17cec637194633d`. Archive bytes not independently inspected.
+
+In the disposable QA profile, remove the rejected temporary add-on, load this replacement ZIP via about:debugging, and reload only the test tab. Retest Q11 (title drag and compact height), Q12 (expand, dismiss while idle, Restore HUD at lower right), and Q02 (Start on a fresh regular chat and manually submit the test prompt). If first-turn verification stops or times out, report only the fixed diagnostic label. Screenshots are optional. Do not repeat the entire matrix until these three failures are resolved. No production or legacy change.
+
 ## Rejected candidate (historical)
 
-The exact unsigned candidate **2ee6464802b8630d692546920485cced335f696d** was installed in live QA but rejected on Q02/Q11/Q12. Do not retest it. The next candidate will be frozen after exact CI. All three exact-commit workflows passed: [Node checks](https://github.com/sguzman/chat-signals/actions/runs/48806588285), [manifest](https://github.com/sguzman/chat-signals/actions/runs/48806588195), [browser and installed extension](https://github.com/sguzman/chat-signals/actions/runs/48806588276). The latter reports successful staging and upload of [chat-signals-0.5.0-qa-2ee6464802b8](https://github.com/sguzman/chat-signals/actions/runs/48806588276/artifacts/16532089299), 92157 bytes, artifact 16532089299. Artifact metadata/upload verified; archive bytes have not been independently inspected.
+The exact unsigned candidate **2ee6464802b8630d692546920485cced335f696d** was installed in live QA but rejected on Q02/Q11/Q12. Do not retest it. The replacement candidate is listed above. All three exact-commit workflows passed: [Node checks](https://github.com/sguzman/chat-signals/actions/runs/48806588285), [manifest](https://github.com/sguzman/chat-signals/actions/runs/48806588195), [browser and installed extension](https://github.com/sguzman/chat-signals/actions/runs/48806588276). The latter reports successful staging and upload of [chat-signals-0.5.0-qa-2ee6464802b8](https://github.com/sguzman/chat-signals/actions/runs/48806588276/artifacts/16532089299), 92157 bytes, artifact 16532089299. Artifact metadata/upload verified; archive bytes have not been independently inspected.
 
 ## Installation (disposable profile only)
 
 1. Open Firefox Profile Manager with `about:profiles`, create a separate Chat Signals QA profile, and launch that profile. Keep the normal browser and installed legacy scripts unchanged.
-2. Download the linked artifact ZIP while signed into GitHub. Use `unzip -t` on the ZIP before use. If unavailable, archive the exact checkout: `git archive --format=zip --output=chat-signals-0.5.0-qa.zip 2ee6464802b8630d692546920485cced335f696d manifest.json dashboard.html src icons LICENSE`.
+2. Download the linked artifact ZIP while signed into GitHub. Use `unzip -t` on the ZIP before use. If unavailable, archive the exact checkout: `git archive --format=zip --output=chat-signals-0.5.0-qa.zip 47ab6e7dbe7b1116387faaf09af5a63320a47a90 manifest.json dashboard.html src icons LICENSE`.
 3. In the spare profile, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, select the downloaded ZIP (or extract it and select manifest.json). No signing, permanent installation, or normal-profile change.
 4. Use disposable test chats and normal manual submission only. Do not reuse a sensitive conversation. Disable duplicate legacy HUDs only in this QA profile.
 
@@ -28,7 +34,7 @@ Mark PASS, FAIL, or SKIP; no private chat content or screenshots are required. A
 | Q09 | Arm, reload same tab; observe before any new manual prompt; then submit fresh prompt manually | No stale replay or draft insertion on reload; saved intent may resume reminder-only on fresh trusted turn; no persistence promise across browser restart |
 | Q10 | Open duplicate tab and try Start while original owns lock; navigate away; use dashboard pause | Exclusive lock; no cross-tab composer mutation; pause/Stop wins |
 | Q11 | Drag HUD near viewport edges; arrow keys and Home on move handle; resize; collapse and expand during countdown | Bounds respected, countdown and Stop visible; no runtime changes |
-| Q12 | Dismiss idle/disarmed HUD; restore via Chat Signals button; attempt dismissal while active or saved intent requires Stop | Reversible when safe; cannot hide Stop; no automatic rearm |
+| Q12 | Dismiss idle/disarmed HUD; restore via Restore HUD button; attempt dismissal while active or saved intent requires Stop | Reversible when safe; cannot hide Stop; no automatic rearm |
 | Q13 | Opt in to context handoff in disposable project; request CONTEXT_LIMIT; prepare a neutral checkpoint; expand preview and inspect controls | Entire HUD accessible or scrollable, no offscreen trap; source preserved, optional explicitly approved project navigation and review only, no submission |
 | Q14 | Background completion, favicon, title and notification settings | Independent state/identity signals and correct unread behavior |
 
