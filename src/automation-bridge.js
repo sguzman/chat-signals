@@ -168,7 +168,13 @@
      // Keep the existing bounded deadline; absence is not a mismatch.
      // Never start unless a unique first user matches the live witness.
      if(!first.id){
-       firstTurnPending(first.kind==='ambiguous'?'first-user-ambiguous':first.kind==='missing'?'first-user-missing':'first-user-unresolved');
+       const ambiguity={
+         'role-budget':'first-user-role-budget','explicit-conflict':'first-user-explicit-conflict',
+         'same-turn-conflict':'first-user-same-turn-conflict','separate-turns':'first-user-separate-turns'
+       };
+       firstTurnPending(first.kind==='ambiguous'?
+         (Object.prototype.hasOwnProperty.call(ambiguity,first.detail)?ambiguity[first.detail]:'first-user-ambiguous'):
+         first.kind==='missing'?'first-user-missing':'first-user-unresolved');
        return;
      }
      if(first.id!==s.evidence.user){cancelNewChat('new-chat-first-user');return;}
