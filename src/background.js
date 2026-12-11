@@ -386,7 +386,7 @@
           const finish=value=>{if(done)return;done=true;if(timer!==null)clearTimeout(timer);resolve(value);};
           timer=setTimeout(()=>finish(false),2500);
           try{chrome.tabs.sendMessage(row.tabId,{type:'chat-signals-dashboard-stop/v1',
-            key:row.key,documentToken:slot.documentToken,scope:slot.automationScope},
+            key:row.key,documentToken:slot.documentToken,scope:slot.automationScope,intentCleared},
             {frameId:0},ack=>finish(!chrome.runtime.lastError&&ack?.stopped===true));}
           catch{finish(false);}
         });
