@@ -1,0 +1,42 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const api=require('../src/automation-intent.js');
+test('intent is separate from live execution and scoped to a registered tab',()=>{
+ const key='0123456789abcdef',other='fedcba9876543210',documentToken='a'.repeat(32),scope=3;
+ const slot={key,documentToken,automationScope:scope};
+ const arm={action:'arm',key,documentToken,scope};
+ const clear={...arm,action:'clear'};
+ const result=api.change(slot,arm,key);
+ assert.equal(result.ok,true);
+ assert.equal(result.intent.v,1);
+ assert.equal(result.intent.key,key);
+ assert.equal(Object.keys(result.intent).length,2);
+ assert.equal(Object.isFrozen(result.intent),true);
+ assert.equal(api.view(result.intent,key),'await-manual');
+ assert.equal(api.view(result.intent,other),'suspended');
+ assert.equal(api.view(result.intent,null),'suspended');
+ assert.equal(api.view(null,key),'disarmed');
+ assert.equal(api.change(slot,clear,key).intent,null);
+ assert.equal(api.change(slot,arm,other).ok,false);
+ assert.equal(api.change({...slot,documentToken:'b'.repeat(32)},arm,key).ok,false);
+ assert.equal(api.change({...slot,automationScope:4},arm,key).ok,false);
+ assert.equal(api.change({...slot,key:other},arm,key).ok,false);
+ assert.equal(api.change(slot,{...arm,scope:0},key).ok,false);
+ assert.equal(api.change(slot,{...arm,action:'resume'},key).ok,false);
+ assert.equal(api.change(slot,{...arm,epoch:5},key).ok,false);
+ assert.equal(api.change(null,arm,key).ok,false);
+ const reloaded={...slot,documentToken:'b'.repeat(32),automationScope:1,intent:api.carry({...slot,intent:result.intent})};
+ assert.equal(api.view(reloaded.intent,key),'await-manual');
+ assert.equal(api.change(reloaded,arm,key).ok,false);
+ const navigated={...reloaded,key:other,automationScope:2};
+ assert.equal(api.view(navigated.intent,other),'suspended');
+ const another={action:'arm',key:other,documentToken:navigated.documentToken,scope:2};
+ assert.equal(api.change(navigated,another,other).reason,'another-intent');
+ assert.equal(api.change(navigated,{...another,action:'clear'},other).intent,null);
+ for(const invalid of [{v:2,key},{v:1,key:'raw-route'},{v:1,key,epoch:1},{v:1,key,draft:'continue'},[1,key],null]){
+   assert.equal(api.parse(invalid),null);
+   assert.equal(api.view(invalid,key),'disarmed');
+ }
+ assert.equal(api.carry({intent:{v:1,key,lease:true}}),null);
+ assert.equal(api.carry(null),null);
+});
