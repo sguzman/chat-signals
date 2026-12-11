@@ -131,9 +131,24 @@ async function suite(runtime,controller,core,eq){
     f.lateLock();
     check(armed,fault==='none'?1:0,'completed proof after lease '+fault);
     if(fault==='none')check(f.r.snapshot().phase,'settling','valid first reply enters strict settling');
-    else check(f.r.snapshot().reason,'new-chat-unsafe','recovery veto '+fault);
+    else check(f.r.snapshot().reason,fault==='proof'?'new-chat-first-user':'new-chat-unsafe','recovery veto '+fault);
     f.r.stop();
     check(f.counts().clicks,0,'no submit');
+  }
+  // Proof invalidation after acquisition must stop before any draft.
+  for(const fault of ['settling','delay','none']){
+    const f=fixture({defer:true});let proof=true;
+    f.setEvidence({epoch:1,phase:'finished',historical:false,seenActivity:true,freshTerminal:true,afterUser:true,reason:'fresh-assistant-terminal-action'});
+    check(f.r.start({}, {firstSubmission:true,completedFirst:true,verifyFirst:()=>proof}),true,'first proof at request');
+    f.lateLock();
+    if(fault==='settling')proof=false;
+    f.advance(1000);
+    if(fault==='delay')proof=false;
+    f.advance(4250);
+    check(f.r.snapshot().phase,fault==='none'?'ready':'stopped','post-acquisition proof '+fault+' '+f.r.snapshot().reason);
+    check(f.counts().inserts,fault==='none'?1:0,'no draft on changed proof');
+    if(fault==='none'){proof=false;f.live();check(f.r.snapshot().phase,'active','first proof retired after Ready');}
+    f.r.stop();check(f.counts().clicks,0,'no submit');
   }
   return n;
 }
