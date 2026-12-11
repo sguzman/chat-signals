@@ -31,7 +31,7 @@
    // The content owner calls this before recording an actual manual
    // submission. The existing tracker must independently confirm its epoch.
    function manualIntentSubmit(event){
-     if(disposed||!runtime||!settingsStore||manualCheck||intentStatus!=='await-manual'||
+     if(disposed||!runtime||!settingsStore||newChat||manualCheck||intentStatus!=='await-manual'||
        !['idle','stopped'].includes(metadataView.phase)||event?.isTrusted!==true||legacy()||!connected())return false;
      if(event.type==='keydown'&&(event.key!=='Enter'||event.shiftKey||event.altKey||event.metaKey||event.ctrlKey||event.isComposing||event.repeat||event.defaultPrevented))return false;
      const before=read();
@@ -77,10 +77,10 @@
    }
    function newChatDeadline(ms){
      if(newChatTimer!==null)win.clearTimeout(newChatTimer);
-     newChatTimer=win.setTimeout(()=>cancelNewChat(newChat?.stage==='assigned'?'new-chat-evidence-timeout':newChat?.stage==='submitted'?'new-chat-timeout':'new-chat-arm-expired'),ms);
+     newChatTimer=win.setTimeout(()=>cancelNewChat(newChat?.reviewOnly?'first-reply-review-timeout':newChat?.stage==='assigned'?'new-chat-evidence-timeout':newChat?.stage==='submitted'?'new-chat-timeout':'new-chat-arm-expired'),ms);
    }
    function probeNewChat(){
-     if(newChatProbe!==null||!newChat||newChat.stage==='armed')return;
+     if(newChatProbe!==null||!newChat||newChat.stage==='armed'||newChat.reviewOnly)return;
      newChatProbe=win.setTimeout(()=>{
        newChatProbe=null;
        if(disposed||!newChat)return;
@@ -157,10 +157,39 @@
        if(save&&!disposed&&token===intentGeneration)persistIntent('arm');
      }});
    }
+   // A rendered turn can contain multiple source-message identities. A
+   // fresh response-state witness is sufficient for a LOCAL completion
+   // reminder, not for adopting that reply into a continuation run.
+   // This lane never acquires a continuation lease, parses a marker,
+   // writes a draft, persists intent, transfers content, or starts runtime.
+   function observeFirstReply(s){
+     const proof=newChat?.reviewOnly;
+     if(!proof||!s)return;
+     const e=s.evidence;
+     if(e.route!==proof.route||e.document!==proof.document||e.epoch!==1||e.historical!==false||
+       e.reason==='manual-cancel'||s.notice||!['submitted','generating','verifying','finished'].includes(e.phase)){
+       cancelNewChat('first-reply-review-interrupted');return;
+     }
+     if(e.phase==='finished'&&s.completionObserved===true)cancelNewChat('first-reply-review-complete');
+   }
+   function enterFirstReplyReview(s){
+     if(!newChat||newChat.reviewOnly||s.evidence.historical!==false||s.evidence.epoch!==1||!s.evidence.seenActivity)return false;
+     newChat.reviewOnly={route:s.evidence.route,document:s.evidence.document};
+     if(newChatProbe!==null){win.clearTimeout(newChatProbe);newChatProbe=null;}
+     noticeOptIn=false;noticeProjection?.clear();
+     // Reuse the existing bounded deadline (one hour, like a normal run).
+     // There is no polling in this lane: owner publications drive it.
+     newChatDeadline(3600000);
+     metadataView={phase:'armed',count:0,max:newChat.prefs.max,newChat:true,newChatAssigned:true,newChatReviewOnly:true};
+     show();refreshMetadata();
+     observeFirstReply(s);
+     return true;
+   }
    function startAssignedNewChat(){
      if(!newChat||newChat.stage!=='assigned')return;
      if(root.ChatSignalsColor.identity(win.location.href)?.key!==newChat.target||legacy()){cancelNewChat('identity-changed');return;}
      const s=read();
+     if(newChat.reviewOnly){observeFirstReply(s);return;}
      if(!s){firstTurnPending('live-snapshot');return;}
      if(s.notice){firstTurnPending('notice');return;}
      if(s.evidence.historical){firstTurnPending('historical');return;}
@@ -174,6 +203,7 @@
      // Keep the existing bounded deadline; absence is not a mismatch.
      // Never start unless a unique first user matches the live witness.
      if(!first.id){
+       if(first.kind==='ambiguous'&&first.detail==='same-turn-conflict'&&enterFirstReplyReview(s))return;
        const ambiguity={
          'role-budget':'first-user-role-budget','explicit-conflict':'first-user-explicit-conflict',
          'same-turn-conflict':'first-user-same-turn-conflict','separate-turns':'first-user-separate-turns'
@@ -232,7 +262,7 @@
      if(!latest||!previous||previous.route!==latest.route||previous.document!==latest.document||
         previous.revision!==latest.revision){runtime?.wake();if(review&&(!latest||latest.phase!=='idle'||latest.epoch!==0))clearReview();else if(landingURL)show();}
    }
-   function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(metadataView);}catch{/* metadata never controls effects */}}
+   function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(newChat?{phase:'idle'}:metadataView);}catch{/* provisional observation does not own a continuation lease */}}
    function show(){
      const offered=handoff?.snapshot()?.phase==='offered';
      const selectedReasoning=metadataView.phase==='ready'&&['MEDIUM','HIGH'].includes(metadataView.reasoning)?DOM.reasoningSelection(doc):null;
@@ -381,12 +411,13 @@
      const live=owner.live();
      if(!latest||!live||live.route!==latest.route||live.document!==latest.document)return null;
      const pair=DOM.pair(live.main,live.assistant);
-     const valid=!!(witness&&witness.route===latest.route&&witness.document===latest.document&&
+     const completionObserved=!!(latest.freshTerminal&&witness&&witness.route===latest.route&&witness.document===latest.document&&
        witness.epoch===latest.epoch&&witness.assistant===live.assistantToken&&witness.action===live.actionToken&&
-       !live.stop&& !live.notice && pair.body);
-     return {leaseKey:live.leaseKey,stopVisible:live.stop,notice:live.notice,
+       !live.stop&&!live.notice);
+     // The stricter body proof remains mandatory for continuation effects.
+     return {leaseKey:live.leaseKey,stopVisible:live.stop,notice:live.notice,completionObserved,
        noticeKind:live.noticeKind||null,noticeToken:live.noticeToken??null,lengthNotice:live.lengthNotice||null,body:pair.body,evidence:{...latest,user:pair.user,assistant:pair.assistant,
-         afterUser:pair.afterUser,freshTerminal:latest.freshTerminal&&valid}};
+         afterUser:pair.afterUser,freshTerminal:completionObserved&&Boolean(pair.body)}};
    }
    const legacy=()=>Boolean(doc.getElementById('chatgpt-auto-continue-v1'));
    const connected=()=>Boolean(doc.getElementById('chat-signals-automation-hud'));
