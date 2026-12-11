@@ -162,8 +162,16 @@
      if(!['submitted','generating','verifying','finished'].includes(s.evidence.phase)){cancelNewChat('new-chat-phase');return;}
      const main=owner.live()?.main;
      if(!s.evidence.user){firstTurnPending('user-identity');return;}
-     const first=DOM.firstUser(main);
-     if(!first||first!==s.evidence.user){cancelNewChat('new-chat-first-user');return;}
+     const first=typeof DOM.firstUserEvidence==='function'?DOM.firstUserEvidence(main):
+       {kind:'unresolved',id:DOM.firstUser(main)};
+     // A route may be assigned before nested turn identifiers hydrate.
+     // Keep the existing bounded deadline; absence is not a mismatch.
+     // Never start unless a unique first user matches the live witness.
+     if(!first.id){
+       firstTurnPending(first.kind==='ambiguous'?'first-user-ambiguous':first.kind==='missing'?'first-user-missing':'first-user-unresolved');
+       return;
+     }
+     if(first.id!==s.evidence.user){cancelNewChat('new-chat-first-user');return;}
      // Do not persist a landing-page identity. Wait for the assigned
      // route's registration within the existing first-turn deadline.
      const registration=typeof owner.intentRegistration==='function'?owner.intentRegistration():'unavailable';
