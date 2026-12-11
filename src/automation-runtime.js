@@ -4,7 +4,7 @@
   const active=new Set(['armed','active','settling','delay','waiting','inserting','ready']);
   const same=(a,b)=>a?.evidence?.route===b?.evidence?.route&&a?.evidence?.document===b?.evidence?.document&&a?.leaseKey===b?.leaseKey;
   function create({controller,locks,read,blocks,composer,insert,legacy,update,alert,onContextLimit,onLengthLimit,clock=Date.now,schedule=setTimeout,cancel=clearTimeout}){
-    let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null;
+    let generation=0,release=null,job=null,acquiring=false,disposed=false,editor=null,scope=null,insertAt=0,prefs=null,firstGuard=null;
     const view=()=>controller.snapshot();
     function render(){
       if(disposed)return;
@@ -14,7 +14,7 @@
     }
     function clear(){if(job!==null){cancel(job);job=null;}}
     function cleanup(){
-      clear();generation++;acquiring=false;editor=null;scope=null;
+      clear();generation++;acquiring=false;editor=null;scope=null;firstGuard=null;
       const done=release;release=null;done?.();
     }
     function emit(kind){if(prefs)try{alert?.(kind,prefs);}catch{/* alerts never authorize effects */}}
@@ -60,6 +60,9 @@
           }
           stop(notice==='limit'?'observer-limit':notice==='interrupted'?'observer-interrupted':notice?'observer-failed':'unsafe-or-changed-page');return;
         }
+        // Recheck the first-turn ownership before marker parsing or draft
+        // effects until that turn reaches Ready. Hydration can invalidate it.
+        if(firstGuard&&firstGuard(s)!==true){stop('new-chat-first-user');return;}
         const now=clock();
         controller.observe(s.evidence,now);
         if(finishIfStopped())return;
@@ -82,7 +85,7 @@
           if(!draftSafe){
             const decision=controller.ready(s.evidence,blocks(s.body),now);
             if(finishIfStopped())return;
-            if(decision.kind==='ready')emit('ready');
+            if(decision.kind==='ready'){firstGuard=null;emit('ready');}
             render();queue(1000);return;
           }
           const decision=controller.prepare(s.evidence,blocks(s.body),c,now);
@@ -92,7 +95,7 @@
             // Before insertion, the controller has latched the attempt.
             // The injected adapter may only insert this exact literal.
             const token=generation;
-            try{if(insert(editor,decision.text)!==true){stop('insertion-failed');return;}}
+            try{if(insert(editor,decision.text,firstGuard)!==true){stop('insertion-failed');return;}}
             catch{stop('insertion-failed');return;}
             if(token!==generation||!release)return; // synchronous cancellation
             insertAt=clock();render();queue(250);return;
@@ -104,7 +107,7 @@
           const decision=controller.confirm(s.evidence,blocks(s.body),c,now);
           if(finishIfStopped())return;
           if(decision.kind!=='ready'){stop(decision.reason||'not-confirmed');return;}
-          editor=null;
+          editor=null;firstGuard=null;
           emit('ready');
         }
         render();
@@ -120,10 +123,12 @@
       if(firstSubmission&&(first.evidence.epoch!==1||first.evidence.historical!==false||!first.evidence.user||!['submitted','generating','verifying','finished'].includes(first.evidence.phase))){stop('new-chat-unsafe');return false;}
       // A recovered first turn must still be completed, fresh and owned
       // both before requesting the lock and once the lock is granted.
+      const firstProof=current=>current.evidence.epoch===1&&current.evidence.historical===false&&
+        current.evidence.user===first.evidence.user&&typeof verifyFirst==='function'&&verifyFirst(current)===true;
       const completedProof=current=>current.evidence.phase==='finished'&&current.evidence.freshTerminal===true&&
         current.evidence.afterUser===true&&!!current.evidence.assistant&&current.evidence.user===first.evidence.user&&
         current.evidence.assistant===first.evidence.assistant&&typeof verifyFirst==='function'&&verifyFirst(current)===true;
-      try{if(completedFirst&&(!firstSubmission||!completedProof(first))){stop('new-chat-unsafe');return false;}}
+      try{if((firstSubmission&&!firstProof(first))||(completedFirst&&(!firstSubmission||!completedProof(first)))){stop('new-chat-unsafe');return false;}}
       catch{stop('new-chat-unsafe');return false;}
       // A resumed reminder is authorized only by a captured pre-gesture
       // baseline and a new observed epoch, never by saved intent alone.
@@ -148,9 +153,10 @@
               const current=safeInitial();
               if(!current){stop('identity-changed');return;}
               if(firstSubmission&&(current.evidence.epoch!==1||current.evidence.historical!==false||current.evidence.user!==first.evidence.user)){stop('new-chat-unsafe');return;}
+              if(firstSubmission&&!firstProof(current)){stop('new-chat-first-user');return;}
               if(completedFirst&&!completedProof(current)){stop('new-chat-unsafe');return;}
               if(manualBaseline&&!freshManual(current)){stop('not-authorized');return;}
-              scope=current;
+              scope=current;firstGuard=firstSubmission?firstProof:null;
               const baseline=manualBaseline?manualBaseline.evidence:firstSubmission?{...current.evidence,epoch:0,phase:'idle',user:null,assistant:null,afterUser:false,seenActivity:false,freshTerminal:false}:current.evidence;
               controller.arm(baseline,prefs,clock(),true);
               if(firstSubmission||manualBaseline)controller.observe(current.evidence,clock());
