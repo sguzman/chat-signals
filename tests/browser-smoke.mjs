@@ -114,6 +114,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       {label:'regular-new',initial:'/',assigned:'/c/synthetic-assigned'},
       {label:'nested-shell-new',initial:'/',assigned:'/c/synthetic-nested-shell',nestedShell:true},
       {label:'mixed-identity-new',initial:'/',assigned:'/c/synthetic-mixed-identity',nestedShell:true,mixedIdentity:true},
+      {label:'same-turn-conflict-review',initial:'/',assigned:'/c/synthetic-review-conflict',reviewOnly:true},
       {label:'project-new',initial:'/g/g-p-synthetic/project',assigned:'/g/g-p-synthetic/c/synthetic-assigned'}
     ]){
       const firstPage=await context.newPage();
@@ -123,7 +124,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           '<form><div id="prompt-textarea" contenteditable="true" role="textbox" style="min-height:24px">Example prompt</div><button type="button" data-testid="send-button">Send</button></form></main></body></html>';
         await firstPage.route('https://chatgpt.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:markup}));
         await firstPage.goto('https://chatgpt.com'+scenario.initial);
-        await firstPage.evaluate(({assigned,nestedShell,mixedIdentity})=>{
+        await firstPage.evaluate(({assigned,nestedShell,mixedIdentity,reviewOnly})=>{
           const fixture={shadow:null,sends:0,arms:0,clears:0,registration:null};
           window.__firstTurnFixture=fixture;
           const original=Element.prototype.attachShadow;
@@ -132,7 +133,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
             if(this.id==='chat-signals-automation-hud')fixture.shadow=result;
             return result;
           };
-          const store={get:async()=>({'chatSignalsAutomationV1.prepareDraft':false,'chatSignalsAutomationV1.delay':1,
+          const store={get:async()=>({'chatSignalsAutomationV1.prepareDraft':Boolean(reviewOnly),'chatSignalsAutomationV1.delay':1,
             'chatSignalsAutomationV1.desktop.ready':false}),set:async()=>{}};
           Object.defineProperty(window,'chrome',{configurable:true,value:{storage:{local:store},runtime:{
             onMessage:{addListener(){},removeListener(){}},
@@ -164,6 +165,10 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
               if(mixedIdentity)user.setAttribute('data-message-id','synthetic-fresh-message');
               user.innerHTML='<div data-conversation-role="user"><div data-content-search-unit-key="synthetic-fresh:user">Example prompt</div></div>';
             }
+            if(reviewOnly){
+              const user=document.querySelector('[data-turn-key="fresh-user"]');
+              user.setAttribute('data-turn','user');user.setAttribute('data-message-id','synthetic-conflict');
+            }
             editor.textContent='';send.disabled=true;
             const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop generating';form.append(stop);
             fixture.finish=()=>{
@@ -185,6 +190,18 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
         await firstPage.mouse.click(start.x,start.y);
         await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Armed'));
         await firstPage.locator('button[data-testid="send-button"]').click();
+        if(scenario.reviewOnly){
+          await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Watching first reply'));
+          assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.arms),0,'ambiguous first turn never saves intent');
+          await firstPage.evaluate(()=>__firstTurnFixture.finish());
+          await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('First reply finished'),{},{timeout:12000});
+          assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.sends),1,'one manual submit');
+          assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.arms),0,'no persisted authority after completion');
+          assert.equal(await firstPage.locator('#prompt-textarea').textContent(),'','no draft even when draft preference enabled');
+          assert.equal(await firstPage.evaluate(()=>[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Start').disabled),false,'explicit Start available after review');
+          console.log('PASS '+name+': same-turn conflict completes as local review-only without draft, saved intent or submission');
+          continue;
+        }
         await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Watching fresh response'));
         await firstPage.waitForFunction(()=>__firstTurnFixture.arms===1);
         await firstPage.evaluate(()=>__firstTurnFixture.finish());
