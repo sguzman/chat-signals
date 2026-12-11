@@ -10,7 +10,7 @@
  function render(){
    const counts=model.totals(rows);
    for(const k of ['running','waiting','stopped','unknown','idle'])byId(k).textContent=current()?String(counts[k]):'—';
-   pause.disabled=!current()||busy||rows.length===0;
+   pause.disabled=!current()||busy;
    list.replaceChildren();
    if(!current())return;
    for(const r of model.filter(rows,filter.value)){
@@ -18,7 +18,7 @@
      const swatch=add(identity,'span','swatch');if(r.hex)swatch.style.backgroundColor=r.hex;
      add(identity,'span',null,'Conversation '+r.key.slice(0,8)+' · tab '+r.tabId);
      add(head,'span','state',model.states[r.phase]);
-     if(r.fresh&&r.max>0){const p=add(li,'progress');p.max=r.max;p.value=r.count;p.setAttribute('aria-label','Automatic sends used');}
+     if(r.fresh&&r.max>0){const p=add(li,'progress');p.max=r.max;p.value=r.count;p.setAttribute('aria-label','Manual follow-ups used');}
      const meta=add(li,'div','agent-meta');
      add(meta,'span',null,r.fresh&&r.max>0?r.count+' / '+r.max+' manual follow-ups':r.fresh?'Not running':'Stale report');
      const clock=add(meta,'span',null,model.countdown(r,Date.now())||(r.reason?model.reasons[r.reason]:''));
@@ -65,7 +65,7 @@
      rows=next;asOf=response.asOf;valid=true;render();
      tick();
    }catch{if(!disposed){valid=false;rows=[];render();status.textContent='Dashboard unavailable. Refresh to try again.';}}
-   finally{busy=false;if(!disposed){refresh.disabled=false;pause.disabled=!valid||rows.length===0;}}
+   finally{busy=false;if(!disposed){refresh.disabled=false;pause.disabled=!valid;}}
  }
  pause.addEventListener('click',async e=>{
    if(!e.isTrusted||disposed||busy||pause.disabled||!current())return;
@@ -76,7 +76,7 @@
      const r=await new Promise((resolve,reject)=>chrome.runtime.sendMessage({type:'chat-signals-dashboard-pause/v1'},x=>chrome.runtime.lastError?reject(Error('unavailable')):resolve(x)));
      if(disposed)return;
      if(r?.ok!==true||![r.confirmed,r.unconfirmed,r.changed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=256))throw Error('unavailable');
-     status.textContent=r.confirmed+' confirmed inactive · '+r.unconfirmed+' unconfirmed · '+r.changed+' changed/closed. Refresh to verify. Current responses may finish.';
+     status.textContent=r.confirmed+' confirmed inactive · '+r.unconfirmed+' unconfirmed · '+r.changed+' changed/closed. '+(r.intentCleared===true?'Saved intents cleared. ':'Saved intent clearing unconfirmed. ')+'Refresh to verify. Current responses may finish.';
    }catch{if(!disposed)status.textContent='Pause acknowledgement unavailable. Check individual tabs; refresh before retrying.';}
    finally{busy=false;if(!disposed)refresh.disabled=false;}
  });
