@@ -80,3 +80,15 @@ test('reasoning advice is allowlisted and shown only in unblocked Ready',()=>{
  }
  assert.equal(hud.presentation({phase:'ready',reasoning:'unknown'},false).detail,'Ready — review draft and send manually');
 });
+
+test('native selection verification is advisory and never assumes an unknown effort',()=>{
+ const show=(reasoning,selectedReasoning,phase='ready',blocked=false)=>hud.presentation({phase,reasoning,selectedReasoning},blocked).detail;
+ assert.equal(show('MEDIUM','MEDIUM').endsWith('Selection matches'),true);
+ assert.equal(show('HIGH','MEDIUM').endsWith('Currently Medium; select manually'),true);
+ assert.equal(show('MEDIUM','HIGH').endsWith('Currently High; select manually'),true);
+ assert.equal(show('HIGH',null).endsWith('Current effort not verified; check manually'),true);
+ assert.equal(show('HIGH','unexpected').endsWith('Current effort not verified; check manually'),true);
+ assert.equal(show('KEEP','HIGH').endsWith('Keep current reasoning'),true);
+ assert.equal(show('HIGH','HIGH','active').includes('Selection matches'),false);
+ assert.equal(show('HIGH','HIGH','ready',true).includes('Selection matches'),false);
+});
