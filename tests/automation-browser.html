@@ -49,6 +49,44 @@ try{
  body.innerHTML='<div data-d-component="box"><p>[[MILESTONE]]</p><p>[[WAITING: 5m]]</p></div>';
  eq(parse(owner).seconds,300,'rich wait marker');
  eq(parse(owner).milestone,true,'rich milestone');
+ // Use actual browser nodes and computed styles for the conservative file-card contract.
+ const fileCard=(name='report.pdf',type='PDF',extra='',overflow='overflow-hidden')=>
+   '<div class="flex"><div><div class="flex '+overflow+'"><div class="flex"><span><span class="flex items-center"><span class="flex"><span class="truncate" title="'+name+'">'+name+'</span><span class="truncate"><span>'+type+'</span></span><span style="display:none">Hidden label</span>'+extra+'</span></span></span></div></div></div></div>';
+ const footer='<p>[[REASONING: HIGH]]</p><p>[[MILESTONE]]</p><p>[[CONTINUE]]</p>';
+ body.innerHTML=footer+fileCard()+fileCard('table.csv','CSV');
+ eq(parse(owner).status,'CONTINUE','two trailing file cards in browser');
+ eq(parse(owner).reasoning,'HIGH','reasoning survives file cards');
+ eq(parse(owner).milestone,true,'milestone survives file cards');
+ const classified=dom.classifyBlocks(body,getComputedStyle);
+ eq(classified.at(-1).kind,'attachment','file card structural classification');
+ eq(Object.keys(classified.at(-1)).length,1,'attachment has no retained content');
+ body.innerHTML=footer+fileCard('report.docx','PDF');
+ eq(parse(owner).kind,'stop','mismatched type rejected');
+ body.innerHTML=footer+fileCard('report.pdf','PDF','<span>Extra prose</span>');
+ eq(parse(owner).kind,'stop','extra card text rejected');
+ body.innerHTML=footer+fileCard('report.pdf','PDF','','flex');
+ eq(parse(owner).kind,'stop','missing overflow evidence rejected');
+ body.innerHTML=footer+fileCard()+'<p>Extra prose</p>';
+ eq(parse(owner).kind,'stop','trailing prose rejected');
+ body.innerHTML=footer+fileCard()+'<p>[[ALL_DONE]]</p>';
+ eq(parse(owner).kind,'stop','duplicate marker after card rejected');
+ body.innerHTML='<p>[[ALL_DONE]]</p>'+fileCard();
+ eq(parse(owner).status,'ALL_DONE','terminal status with attachment');
+ body.innerHTML=footer+'<div><span>report.pdf</span><span>PDF</span></div>';
+ eq(parse(owner).kind,'stop','generic labels rejected');
+ body.innerHTML=footer+fileCard();
+ body.querySelector('[title]').removeAttribute('title');
+ eq(parse(owner).kind,'stop','missing filename evidence rejected');
+ body.innerHTML=footer+fileCard();
+ body.querySelector('.flex').hidden=true;
+ eq(parse(owner).kind,'stop','hidden card rejected');
+ body.innerHTML=footer+fileCard();
+ body.querySelector('[title]').textContent='repo…';
+ eq(parse(owner).status,'CONTINUE','matching truncated filename accepted');
+ body.innerHTML=footer+fileCard();
+ body.querySelector('[title]').textContent='other…';
+ eq(parse(owner).kind,'stop','unrelated truncated filename rejected');
+
  eq(composer().empty,true,'empty editor');
  eq(composer().attachmentFree,true,'attach launcher is not an attachment');
  let editor=composer().editor;
