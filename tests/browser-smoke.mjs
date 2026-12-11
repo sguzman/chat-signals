@@ -61,7 +61,6 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
         const button=[...__hudFixture.shadow.querySelectorAll('button')].find(b=>b.textContent===label);
         const r=button.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
       },label);
-      const initial=await bounds();
       const handle=await point('↔');
       await hudPage.mouse.move(handle.x,handle.y);await hudPage.mouse.down();
       await hudPage.mouse.move(1,1,{steps:5});await hudPage.mouse.up();
@@ -74,7 +73,11 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       await hudPage.keyboard.press('ArrowRight');
       const moved=await bounds();assert.ok(moved.left>=rect.left+15,name+': keyboard moves focused handle');
       await hudPage.keyboard.press('Home');
-      const restored=await bounds();assert.ok(restored.left>initial.left-1&&restored.top>=initial.top-1,name+': reset anchors to default corner');
+      const restored=await bounds();
+      // Home resets to the default anchor for the CURRENT compact dimensions,
+      // not the earlier expanded panel geometry.
+      assert.ok(Math.abs(restored.right-988)<=1&&Math.abs(restored.bottom-604)<=1,
+        name+': reset anchors to default corner '+JSON.stringify(restored));
       await hudPage.setViewportSize({width:420,height:320});
       await hudPage.waitForFunction(()=>{
         const r=document.getElementById('chat-signals-automation-hud').getBoundingClientRect();
@@ -83,6 +86,19 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       const stop=await point('Stop');await hudPage.mouse.click(stop.x,stop.y);
       assert.deepEqual(await hudPage.evaluate(()=>__hudFixture.counters),{start:0,stop:1,write:0});
       assert.equal(await hudPage.locator('#synthetic-composer').inputValue(),'unchanged');
+      const hidden=()=>hudPage.evaluate(()=>__hudFixture.shadow.getElementById('hud-panel').hidden);
+      const dismiss=await point('×');await hudPage.mouse.click(dismiss.x,dismiss.y);
+      assert.equal(await hidden(),false,name+': active HUD cannot be dismissed');
+      await hudPage.evaluate(()=>__hudFixture.hud.update({phase:'idle',intentStatus:'disarmed'}));
+      const idleDismiss=await point('×');await hudPage.mouse.click(idleDismiss.x,idleDismiss.y);
+      assert.equal(await hidden(),true);
+      const restore=await point('Chat Signals');await hudPage.mouse.click(restore.x,restore.y);
+      assert.equal(await hidden(),false);
+      const again=await point('×');await hudPage.mouse.click(again.x,again.y);
+      assert.equal(await hidden(),true);
+      await hudPage.evaluate(()=>__hudFixture.hud.update({phase:'active'}));
+      assert.equal(await hidden(),false,name+': active transition restores Stop');
+      assert.deepEqual(await hudPage.evaluate(()=>__hudFixture.counters),{start:0,stop:1,write:0});
       await hudPage.evaluate(()=>__hudFixture.hud.dispose());
       assert.equal(await hudPage.locator('#chat-signals-automation-hud').count(),0);
       console.log('PASS '+name+': trusted HUD drag, compact, keyboard, reset, resize and Stop');
