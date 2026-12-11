@@ -68,3 +68,34 @@ function suite(api,assert){
   return count;
 }
 test('automation policy and fail-closed cases',()=>{assert.ok(suite(api,assert.equal)>=60);});
+
+test('reasoning footer is optional, strict, and bound to the pending draft',()=>{
+  const p=text=>({kind:'candidate',text});
+  const status=p('[[CONTINUE]]'), milestone=p('[[MILESTONE]]');
+  const marker=level=>p('[['+'REASONING: '+level+']]');
+  for(const level of ['MEDIUM','HIGH','KEEP']){
+    assert.equal(api.parseReply([marker(level),status]).reasoning,level);
+    assert.equal(api.parseReply([marker(level),milestone,status]).reasoning,level);
+  }
+  assert.equal(api.parseReply([status]).reasoning,null);
+  assert.equal(api.parseReply([{kind:'other',text:'[[REASONING: HIGH]]'},status]).reasoning,null);
+  for(const level of ['INSTANT','EXTRA HIGH','high',' HIGH','HIGH '])
+    assert.equal(api.parseReply([marker(level),status]).reason,'invalid-reasoning');
+  assert.equal(api.parseReply([marker('HIGH'),marker('KEEP'),status]).reason,'multiple-reasoning');
+  assert.equal(api.parseReply([marker('HIGH'),{kind:'plain'},status]).reason,'misplaced-reasoning');
+  assert.equal(api.parseReply([milestone,marker('HIGH'),status]).kind,'stop');
+  assert.equal(api.parseReply([marker('HIGH'),status,{kind:'other'}]).kind,'stop');
+  const run={armed:true,inFlight:false,lease:true,route:'synthetic-route',document:'synthetic-document',epoch:3,
+    user:'synthetic-user',priorAssistant:'synthetic-older',count:0,deadline:100000,settings:api.settings()};
+  const evidence={route:run.route,document:run.document,epoch:3,phase:'finished',confidence:'inferred',
+    reason:'fresh-assistant-terminal-action',historical:false,freshTerminal:true,user:run.user,assistant:'synthetic-new',afterUser:true};
+  const composer={unique:true,empty:true,attachmentFree:true,manualInterference:false,stopVisible:false,legacyHUD:false};
+  const blocks=[marker('HIGH'),status];
+  const pending=api.planNext(run,evidence,blocks,1000);
+  const ready={...run,deadline:pending.deadline};
+  assert.equal(pending.reasoning,'HIGH');
+  assert.equal(api.authorizeSend(ready,evidence,blocks,pending,composer,4000).reasoning,'HIGH');
+  assert.equal(api.authorizeSend(ready,evidence,blocks,pending,null,4000,true).reasoning,'HIGH');
+  for(const changed of [[marker('MEDIUM'),status],[marker('KEEP'),status],[status]])
+    assert.equal(api.authorizeSend(ready,evidence,changed,pending,composer,4000).reason,'marker-changed');
+});
