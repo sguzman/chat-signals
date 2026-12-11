@@ -1,0 +1,62 @@
+# Multi-provider collaboration and native parity campaign
+
+## Approved scope and release invariant
+
+Extend Chat Signals, not the historical extension or standalone Script Monkey userscript. Work on main, Firefox first, dependency-free, independent MIT implementation. The default and only continuation mode is manual dry run: explicitly arm, observe, remind, optionally prepare an unsent draft, and let the user submit. No automatic prompt submission, simulated Send/Enter, unattended provider-to-provider exchanges, automatic retry, account-limit bypass, or automatic rollover. Read-only reminders must remain available. No production installation, signing or retirement of existing scripts without acceptance and explicit user action. Manual submission alone does not establish compliance with provider terms; evaluate current terms and supported interfaces before new provider integrations.
+
+Keep existing observation, identity, alerts, Queue metadata, state trust boundaries, and privacy protections independent. No raw transcript collection, background clipboard reading, persistent message text, telemetry, private endpoints or credential access. Review transfers are explicitly user-selected/pasted material, previewed with source and destination, ephemeral and individually approved; no implicit extraction or transmission. Do not relax AGENTS.md to implement this plan. Persist opaque provider-scoped associations and non-content review metadata only. A later API-based automated workflow is not approved by this campaign.
+
+## Baseline and A01 audit — complete (static evidence)
+
+Native v0.5.0 at [5e17bc6](https://github.com/sguzman/chat-signals/commit/5e17bc600eb2efdcb695de21ebf59f0241ad7de5): checks, manifest validation and synthetic browser smoke all reported success for exact commit. Authenticated Firefox QA remains open. First-turn diagnostics were added, not verified against a live first turn. No installed version or signed artifact was inspected.
+
+Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script-monkey/tree/main/userscripts/chatgpt.com/chatgpt-auto-continue), whose README records December 9 reasoning acceptance (High to Medium, Medium to High and KEEP) and 110 synthetic regressions. This is documented historical evidence, not a new test run.
+
+| Capability | Native evidence | Gap / disposition |
+| --- | --- | --- |
+| Manual-only continuation | automation-controller.js: ready/prepare/confirm; automation-runtime.js: draft insertion and confirmation only | Maintain no-submit invariant; core authorizeSend name and old comments are misleading, not evidence of a click path. Audit effects and rename carefully when touching core. |
+| Default draft and read-only mode | automation-settings.js: prepareDraft=true; runtime: unsafe composer -> Ready | Preserve text/attachments and test zero mutation in read-only mode. |
+| Reasoning footer | automation-core.js: status/milestone parser; automation-dom.js: bounded candidate blocks | No dedicated reasoning recommendation path in inspected modules. A02: strict parser, exact Medium/High/KEEP, malformed/duplicate/stale rejection, user-reviewed recommendation first; any optional supported selector change must be independently verified and never submit. |
+| Persistent armed intent | runtime/controller explicit lock and arm; bridge cancels/reacquires on route transitions | A03: reconcile standalone pause/resume UX with native trust boundaries. Restore intent only, not authority; require fresh manual turn, never stale replay. Explicit Stop/Kill wins. |
+| HUD | automation-hud.js fixed lower-right panel, Start/Stop/settings | A04: draggable/collapsible/dismissible, accessible restoration, no duplicate panel, no global focus theft; compare standalone behavior. |
+| Marker attachments | automation-dom.js: bounded neutral wrappers, unknown output opaque; core requires status final | A02/A05: compare standalone trailing attachment fixture; accept only positively classified neutral file-card structure, reject arbitrary trailing prose. |
+| First-turn ownership | bridge startup gesture, scope assignment, timeout and diagnostics | A05: validate with existing and fresh chat fixtures; unresolved authenticated behavior batched at A06. Never weaken evidence to clear a timeout. |
+| Version/install | manifest 0.5.0, docs/QA-0.5.0.md | A06/A07: exact-commit CI, disposable Firefox profile, explicit acceptance; package/signing process separate from production install. |
+
+## Campaigns and acceptance gates
+
+| ID | Deliverable | State |
+| --- | --- | --- |
+| A01 | Baseline, native parity audit and durable roadmap | Complete |
+| A02 | Reasoning footer and recommendation parity; attachment marker regression | Next |
+| A03 | Persistent armed intent with safe pause/resume | Pending |
+| A04 | HUD usability parity | Pending |
+| A05 | First-turn detection and diagnostics regression | Pending |
+| A06 | Exact candidate checks and batched authenticated spare-profile QA | Pending |
+| A07 | Reproducible packaging and signed-install candidate; signing requires user action if needed | Pending |
+| B01 | Provider contract and isolated ChatGPT adapter, unchanged semantics | Pending |
+| B02 | Gemini identity and route scoping | Pending |
+| B03 | Gemini supported/allowed response-state observation, conservative uncertainty | Pending |
+| B04 | Gemini favicon/state display | Pending |
+| B05 | Gemini notification/chime events | Pending |
+| B06 | Unified dashboard with provider namespaces | Pending |
+| B07 | Isolation, lifecycle and browser regression checks | Pending |
+| C01 | Explicitly link two existing registered conversations | Pending |
+| C02 | Primary/reviewer role metadata | Pending |
+| C03 | Persistent opaque associations, unlink/delete controls | Pending |
+| C04 | Manual user-selected review material handoff, preview and confirmation | Pending |
+| C05 | Ephemeral commentary staging with provenance | Pending |
+| C06 | Freshness, duplicate and stale-review guards | Pending |
+| C07 | Privacy and conversation isolation acceptance | Pending |
+| D01 | Configurable reviewer instructions | Pending |
+| D02 | Proofreading, adversarial review, alternative approaches | Pending |
+| D03 | Configurable review reminders, not automatic dispatch | Pending |
+| D04 | Explicitly approved commentary included in unsent continuation draft or manual copy | Pending |
+| D05 | Milestone and negative-result review reminder policies | Pending |
+| D06 | Multiple reviewers per primary, independently confirmed transfers | Pending |
+| D07 | Content-free review history and diagnostics | Pending |
+| D08 | End-to-end acceptance and release documentation | Pending |
+
+## Verification and handoff
+
+Use synthetic fixtures and pinned CI; do not publish private inputs. Test no submission, read-only behavior, nonempty drafts, attachments, cancellation, reload, route changes, locks, provider isolation, stale/duplicate reviews, explicit transfer approval, and no content persistence. Reviewer output is untrusted advisory text, not a command, authorization marker, or source of automation state. No changes to browser behavior in this documentation checkpoint. Next: A02, beginning with pure parser tests and current renderer contract. Read AGENTS.md and applicable state/architecture docs before altering detection. Update this file with exact commit, test and QA evidence at each milestone. Existing manual-first roadmap and QA remain authoritative for historical gates; latest exact-commit CI corrects their older pending-CI notes.
