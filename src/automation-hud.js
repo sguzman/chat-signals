@@ -63,7 +63,7 @@
     'CONTEXT_LIMIT':['Context handoff required','Use the verified handoff offer if available, otherwise prepare a checkpoint manually.']
   });
   const firstTurnChecks=Object.freeze({
-    'live-snapshot':'Live snapshot unavailable',notice:'Site notice present',historical:'Historical response evidence',epoch:'First response epoch not established','user-identity':'Current user identity not resolved'
+    'live-snapshot':'Live snapshot unavailable',notice:'Site notice present',historical:'Historical response evidence',epoch:'First response epoch not established','user-identity':'Current user identity not resolved',registration:'Waiting for assigned conversation registration'
   });
   function diagnostic(reason){
     return Object.prototype.hasOwnProperty.call(recovery,reason)?recovery[reason]:null;
