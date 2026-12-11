@@ -9,6 +9,31 @@
    const landingURL=initialURL&&root.ChatSignalsColor&&!root.ChatSignalsColor.identity(initialURL)?initialURL:null;
    let review=null,reviewTimer=null,claimGeneration=0,attachmentRevision=0,newChat=null,newChatTimer=null,newChatProbe=null;
    let intentStatus='unavailable',intentGeneration=0,settingsStore=null,manualCheck=null;
+   let diagnostics=null;
+   const diagnosticPhases=['idle','acquiring','armed','active','settling','delay','waiting','inserting','ready','stopped','submitted','generating','verifying','finished','unknown','failed','interrupted','limit'];
+   const diagnosticReasons=['stopped','new-chat-route','new-chat-composer','new-chat-unsafe','new-chat-submit-unseen','new-chat-route-changed','new-chat-scope-mismatch','new-chat-phase','new-chat-first-user','new-chat-timeout','new-chat-evidence-timeout','new-chat-arm-expired','first-reply-review-complete','first-reply-review-timeout','first-reply-review-interrupted','identity-changed','manual-interference','lease-unavailable','lease-lost','not-authorized','reply-mismatch','user-changed','observer-unknown','observer-failed','observer-limit','observer-interrupted','runtime-error','ALL_DONE','QA_REQUIRED','INPUT_REQUIRED','BLOCKED','CONTEXT_LIMIT'];
+   const diagnosticChecks=['live-snapshot','notice','historical','epoch','user-identity','first-user-missing','first-user-unresolved','first-user-ambiguous','first-user-role-budget','first-user-explicit-conflict','first-user-same-turn-conflict','first-user-separate-turns','registration'];
+   const finite=(value,allowed)=>allowed.includes(value)?value:null;
+   const diagnosticActive=()=>diagnostics?.recording===true&&Date.now()-diagnostics.started<=1200000;
+   function record(event,data){
+     if(!diagnosticActive())return;
+     const payload=JSON.stringify({event,data});
+     if(payload.length>18000||diagnostics.last===payload)return;
+     diagnostics.last=payload;
+     const row={sequence:++diagnostics.sequence,elapsedSeconds:Math.max(0,Math.floor((Date.now()-diagnostics.started)/1000)),event,data};
+     if(diagnostics.events.length>=96){diagnostics.events.splice(16,1);diagnostics.dropped++;}
+     diagnostics.events.push(row);
+   }
+   function beginDiagnostics(){
+     if(disposed)return false;
+     diagnostics={started:Date.now(),recording:true,events:[],sequence:0,dropped:0,last:null};
+     show();return true;
+   }
+   function exportDiagnostics(){
+     if(disposed||!diagnostics)return null;
+     diagnostics.recording=false;
+     return JSON.stringify({schema:'chat-signals-first-turn-diagnostics/v1',dropped:diagnostics.dropped,events:diagnostics.events},null,2);
+   }
    const validIntent=value=>['disarmed','await-manual','suspended'].includes(value)?value:'unavailable';
    function registeredIntent(value){
      if(disposed||intentStatus==='saving'||intentStatus==='clearing')return;
@@ -114,8 +139,10 @@
    const TURN_SELECTOR='[data-message-author-role],[data-turn="user"],[data-turn="assistant"],[data-conversation-role],[data-testid^="conversation-turn"],[data-turn-key],[data-content-search-unit-key$=":user"],[data-content-search-unit-key$=":assistant"]';
    function newChatComposer(){
      const main=DOM.mainScope(doc);
-     if(!main||main.querySelector(TURN_SELECTOR))return null;
+     const hasTurn=Boolean(main?.querySelector(TURN_SELECTOR));
+     if(!main||hasTurn){record('landing-composer',{main:Boolean(main),hasTurn});return null;}
      const c=composer({stopVisible:false,manualInterference:false});
+     record('landing-composer',{main:true,hasTurn:false,unique:Boolean(c?.unique),editor:Boolean(c?.editor),send:Boolean(c?.send),enabledSend:Boolean(c?.enabledSend),legacy:Boolean(c?.legacyHUD)});
      return c.unique&&c.editor&&!c.legacyHUD?c:null;
    }
    function armNewChat(prefs){
@@ -139,6 +166,7 @@
        event.type==='keydown'?target===c.editor||c.editor.contains(target):
        event.type==='submit'?target===c.editor.closest('form'):false;
      if(!owns)return false;
+     record('manual-submit',{gesture:finite(event.type,['click','keydown','submit'])});
      newChat.stage='submitted';newChatDeadline(30000);probeNewChat();
      metadataView={phase:'armed',count:0,max:newChat.prefs.max,newChat:true,newChatSubmitted:true};show();return true;
    }
@@ -147,6 +175,7 @@
      const normalized=startupURL(url);
      const scope=normalized&&root.ChatSignalsRolloverEvidence?.scopeFromURL(normalized,root.ChatSignalsColor);
      if(!scope||scope.kind!==newChat.scope.kind||scope.scope!==newChat.scope.scope)return false;
+     record('route-assigned',{scope:finite(scope.kind,['chat','project','gpt'])});
      newChat.stage='assigned';newChat.target=root.ChatSignalsColor.identity(url)?.key;newChatDeadline(30000);
      metadataView={phase:'armed',count:0,max:newChat.prefs.max,newChat:true,newChatAssigned:true};show();return true;
    }
@@ -208,13 +237,14 @@
    }
    function firstUserProof(){
      const main=owner.live()?.main;
-     return typeof DOM.firstUserEvidence==='function'?DOM.firstUserEvidence(main):
+     return typeof DOM.firstUserEvidence==='function'?DOM.firstUserEvidence(main,diagnosticActive()?data=>record('first-user-structure',data):null):
        {kind:'unresolved',id:DOM.firstUser(main)};
    }
    function startAssignedNewChat(){
      if(!newChat||newChat.stage!=='assigned')return;
      if(root.ChatSignalsColor.identity(win.location.href)?.key!==newChat.target||legacy()){cancelNewChat('identity-changed');return;}
      const s=read();
+     record('startup-sample',{available:Boolean(s),phase:finite(s?.evidence?.phase,diagnosticPhases),epoch:s?.evidence?.epoch===1?'first':s?.evidence?.epoch===0?'zero':'other',historical:s?.evidence?.historical===true,activity:s?.evidence?.seenActivity===true,user:Boolean(s?.evidence?.user),assistant:Boolean(s?.evidence?.assistant),body:Boolean(s?.body),afterUser:s?.evidence?.afterUser===true,completion:s?.completionObserved===true,notice:s?.notice===true,stop:s?.stopVisible===true});
      if(newChat.reviewOnly){observeFirstReply(s);return;}
      if(!s){firstTurnPending('live-snapshot');return;}
      if(s.notice){firstTurnPending('notice');return;}
@@ -264,6 +294,7 @@
        cancelNewChat('new-chat-route-changed');
      const previous=latest;
      latest=projection.read(input);
+     if(diagnosticActive())record('observer',{phase:finite(latest?.phase,diagnosticPhases),epoch:latest?.epoch===1?'first':latest?.epoch===0?'zero':'other',historical:latest?.historical===true,activity:latest?.seenActivity===true,terminal:latest?.freshTerminal===true});
      if(!latest||!latest.freshTerminal)witness=null;
      else if(observed&&latest.reason==='fresh-assistant-terminal-action'&&
        previous&&!previous.freshTerminal&&previous.route===latest.route&&previous.document===latest.document&&
@@ -289,6 +320,7 @@
    }
    function refreshMetadata(){if(!disposed&&hud)try{owner.metadata?.(newChat?{phase:'idle'}:metadataView);}catch{/* provisional observation does not own a continuation lease */}}
    function show(){
+     record('hud',{phase:finite(metadataView.phase,diagnosticPhases),reason:finite(metadataView.reason,diagnosticReasons),check:finite(metadataView.newChatCheck,diagnosticChecks),stage:finite(newChat?.stage,['armed','submitted','assigned']),reviewOnly:Boolean(newChat?.reviewOnly),intent:finite(intentStatus,['unavailable','disarmed','await-manual','suspended','saving','clearing'])});
      const offered=handoff?.snapshot()?.phase==='offered';
      const selectedReasoning=metadataView.phase==='ready'&&['MEDIUM','HIGH'].includes(metadataView.reasoning)?DOM.reasoningSelection(doc):null;
      hud?.update({...metadataView,intentStatus,selectedReasoning,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&latest?.phase==='idle'&&latest.epoch===0&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
@@ -416,6 +448,7 @@
      return review.text;
    }
    function routeChanged(url){
+     record('route-change',{assigned:Boolean(root.ChatSignalsColor?.identity(url)),recognized:Boolean(startupURL(url))});
      intentGeneration++;manualCheck=null;intentStatus='unavailable';
      attachmentRevision++;
      clearReview();
@@ -518,7 +551,7 @@
            desktop:event=>owner.notify?.(event),sound:motif=>root.ChatSignalsChime?.play(motif)});}});
        for(const name of events)win.addEventListener(name,gesture,true);
        win.addEventListener('popstate',historyNavigation,true);
-       hud=await HUD.mount({document:doc,store,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onReviewText:reviewText,onMessageJump:direction=>{
+       hud=await HUD.mount({document:doc,store,onBeginDiagnostics:beginDiagnostics,onExportDiagnostics:exportDiagnostics,onPrepareCheckpoint:prepareCheckpoint,onOpenDestination:openDestination,onClaimReview:claimReview,onReviewText:reviewText,onMessageJump:direction=>{
          if(disposed||!connected()||!['idle','stopped'].includes(metadataView.phase)||!owner.live()?.main)return 'unavailable';
          return root.ChatSignalsQoLJump?.jump(doc,win,direction)||'unavailable';
        },onStickyCopy:()=>{
@@ -546,7 +579,7 @@
      cancelNewChat('disposed');disposed=true;clearReview();clearHandoff('disposed');noticeProjection?.clear();noticeOptIn=false;runtime?.dispose();hud?.dispose();
      for(const name of events)win.removeEventListener(name,gesture,true);
      win.removeEventListener('popstate',historyNavigation,true);
-     projection.reset();latest=null;witness=null;
+     projection.reset();latest=null;witness=null;diagnostics=null;
    }
    return Object.freeze({publish,mount,dispose,read,routeChanged,refreshMetadata,registeredIntent,sourceProof,pause,newChatSubmit,manualIntentSubmit});
  }
