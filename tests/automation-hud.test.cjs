@@ -98,7 +98,7 @@ test('persisted intent is advisory and remains explicitly clearable',()=>{
  assert.equal(view('await-manual').canStart,true);
  assert.equal(view('await-manual').canStop,true);
  assert.equal(view('await-manual').active,false);
- assert.equal(view('await-manual').detail.includes('Start to monitor a fresh manual turn'),true);
+ assert.equal(view('await-manual').detail.includes('send a fresh manual turn for reminders, or Start'),true);
  assert.equal(view('suspended').canStart,false);
  assert.equal(view('suspended').canStop,true);
  assert.equal(view('saving').canStop,true);
