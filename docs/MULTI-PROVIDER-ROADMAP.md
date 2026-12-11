@@ -30,9 +30,9 @@ Reference: standalone [manual dry run v0.2.15](https://github.com/sguzman/script
 | A01 | Baseline, native parity audit and durable roadmap | Complete |
 | A02 | Reasoning footer and recommendation parity; attachment marker regression | Advisory/attachment automated gates passed; selector actuation deferred, live QA pending |
 | A03 | Persistent armed intent with safe pause/resume | Implemented; automated gates passed; reminder-only restore, live QA at A06 |
-| A04 | HUD usability parity | Collapse, movement and reversible dismissal implemented; browser gate pending |
-| A05 | First-turn detection and diagnostics regression | Pending |
-| A06 | Exact candidate checks and batched authenticated spare-profile QA | Pending |
+| A04 | HUD usability parity | Automated gates passed; live QA at A06 |
+| A05 | First-turn detection and diagnostics regression | Automated gates passed; live QA at A06 |
+| A06 | Exact candidate checks and batched authenticated spare-profile QA | Frozen candidate 2ee6464; human QA required |
 | A07 | Reproducible packaging and signed-install candidate; signing requires user action if needed | Pending |
 | B01 | Provider contract and isolated ChatGPT adapter, unchanged semantics | Pending |
 | B02 | Gemini identity and route scoping | Pending |
@@ -143,3 +143,7 @@ At e7f805c, updated only the installed fixture's closed-shadow interaction helpe
 ### A04 confirmed viewport regression and repair
 
 Exact 7349078 Node and manifest gates passed (48805095076, 48805094999); browser-smoke.mjs again passed in both engines including all six first-turn scenarios, but installed-extension step failed (48805094894, job 150053176000). Improved hit-test diagnostic established that the Open project / new chat button center was at y=864.5 in the 850px viewport, invisible and not hit-testable. Production HUD preview expansion changed the panel height without invoking render/fitPosition; the earlier coordinate-only test concealed this. At 22ce81c, local preview expansion/invalidation and feedback text changes invoke the existing viewport clamp immediately, with no new timers, observers, permissions, or runtime effects. Added an isolated dynamic-height test (ff74d28) and installed browser assertion of HUD bounds immediately after preview expansion (23f294e), retaining strict hit-testing and all handoff assertions. Isolated HUD suite passed 185 assertions; exact source/test readbacks verified. Root cause diagnosis is supported by logs and source; installed-browser repair remains unverified until CI reruns. No production installation. Next: confirm exact CI, repair remaining failures if any, and finish A04/A05 shared gate before authenticated A06.
+
+### A04/A05 automated acceptance and A06 frozen candidate
+
+All three exact-commit workflows at 2ee6464 passed (Node 48806588285, manifest 48806588195, browser 48806588276). Browser job 150058505021 passed both browser-smoke.mjs and extension-installed.mjs, including all six first-turn scenarios, installed registry, strict notice checks, provisional new-chat scope and cancellation, QoL, and the previously failing source-preserving one-use context handoff. A04/A05 automated gates closed. Packaging and artifact upload succeeded: artifact 16532089299, chat-signals-0.5.0-qa-2ee6464802b8, 92157 bytes. Candidate frozen at exact 2ee6464802b8630d692546920485cced335f696d; metadata verified, not independently unzipped. The updated docs/QA-0.5.0.md describes disposable-profile installation and 14 batched live acceptance checks. No signed or production installation authorized. A06 now requires human QA; A02 selector actuation remains deferred. No changes to candidate code in this documentation iteration.
