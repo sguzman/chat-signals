@@ -1,8 +1,20 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
-## Firefox compatibility gate (pending)
+## Firefox compatibility candidate — focused reminder check
 
-Installed Firefox 161.0 reproduced the lock callback permission failure after grant for all four tested callback variants. The new extension-private port lease is under CI. Firefox is intentionally reminder-only in this candidate; no unsent draft or automatic handoff offer is authorized by this private lease. Chromium retains the shared Web Locks behavior. The new installed fixture must pass before packaging or a focused live check. Do not ask for human QA yet; the last candidate is rejected. Full parity remains incomplete.
+Use [candidate eaa1cf4073cc](https://github.com/sguzman/chat-signals/actions/runs/48883809767/artifacts/16574255695) at exact commit `eaa1cf4073cca9e0f349e78640a8ca4a0a700d3d`. Node 48883809603, manifest 48883809419 and browser/installed-extension 48883809767 all passed. Job 150332060302 confirms real installed Firefox 161.0 private lease acquisition, contention, release and reacquisition, while the original page-lock failure remains reproducible. The installed probe exercises the real broker/client/runtime with a synthetic authorizer; production registration and live ChatGPT are not yet verified. Artifact metadata verified (100852 bytes, matching head, not expired); archive bytes not independently inspected.
+
+Replace the previous temporary extension in the disposable QA profile and close its old disposable test tabs. Open a new disposable chat, click Record diagnostics, click Start, and manually send this prompt once:
+
+```text
+Reply with a short greeting, followed by these two standalone lines:
+
+[[REASONING: KEEP]]
+
+[[CONTINUE]]
+```
+
+Expected: Watching fresh response then Ready — type continue and send manually, with Firefox reminder only. No draft or automatic handoff offer; leave composer untouched. Download diagnostics in the same tab and upload privately whether success or failure. Do not retry on failure. No screenshots required. Full parity remains incomplete; no broad QA, production installation or legacy changes.
 
 ## Evidence-backed remediation candidate — diagnostic retest completed
 
