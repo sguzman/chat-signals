@@ -680,6 +680,7 @@
     // before background Web Audio may be permitted.
     if(globalThis.ChatSignalsChime?.unlock)
       void globalThis.ChatSignalsChime.unlock();
+    try{automationBridge?.manualIntentSubmit?.(event);}catch{/* reminder never affects submission */}
     const observed=sample();tracker.intent(observed);publish(observed);
     if(intentExpiryJob)clearTimeout(intentExpiryJob);
     intentExpiryJob=setTimeout(()=>{
