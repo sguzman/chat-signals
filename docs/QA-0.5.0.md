@@ -1,5 +1,11 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
+## Fourth candidate — first-turn and lock remediation retest
+
+Use [chat-signals-0.5.0-qa-4bd81d0a1c06](https://github.com/sguzman/chat-signals/actions/runs/48831165101/artifacts/16548710167) at exact commit `4bd81d0a1c063078de1eebd2241698257797635e`. All exact-commit workflows passed: checks 48831164701, manifest 48831164707, browser and installed-extension 48831165101. Artifact metadata verified: 93954 bytes, matching head, not expired, reported SHA-256 `8f27184bab3d2a90a32c8efc0012db874a711b2a172e8d28962adf9136021605`. Archive bytes not independently inspected.
+
+In the disposable QA profile, remove the previous temporary add-on, close its disposable test tabs, load this ZIP and open a fresh regular chat. This avoids old content-script instances and old test-tab locks. Click Start and manually submit the existing benign test prompt once. Expect Watching fresh response and then Ready, optionally with an unsent draft. If it fails, report the exact HUD diagnostic; do not retry, steal locks or submit another prompt to diagnose it. Q11/Q12 already passed live; no repeat of HUD usability tests. No private screenshots or page source. No production installation, automatic submission or legacy changes.
+
 ## Third rejected candidate (historical)
 
 Historical [chat-signals-0.5.0-qa-15c0f24756a8](https://github.com/sguzman/chat-signals/actions/runs/48824255115/artifacts/16543639202) at exact commit `15c0f24756a8b2894a9aa00e7e48f6bc74163962`. All three exact-commit workflows passed: checks 48824255085, manifest 48824255112, browser and installed-extension 48824255115. Artifact metadata verified: 93309 bytes, not expired; reported SHA-256 `1eddded10a46195a649c41378583f6aeda6b91d505648bcad5949b9d1d1c777c`. Archive bytes not independently inspected.
@@ -19,7 +25,7 @@ The exact unsigned candidate **2ee6464802b8630d692546920485cced335f696d** was in
 ## Installation (disposable profile only)
 
 1. Open Firefox Profile Manager with `about:profiles`, create a separate Chat Signals QA profile, and launch that profile. Keep the normal browser and installed legacy scripts unchanged.
-2. Download the linked artifact ZIP while signed into GitHub. Use `unzip -t` on the ZIP before use. If unavailable, archive the exact checkout: `git archive --format=zip --output=chat-signals-0.5.0-qa.zip 15c0f24756a8b2894a9aa00e7e48f6bc74163962 manifest.json dashboard.html src icons LICENSE`.
+2. Download the linked artifact ZIP while signed into GitHub. Use `unzip -t` on the ZIP before use. If unavailable, archive the exact checkout: `git archive --format=zip --output=chat-signals-0.5.0-qa.zip 4bd81d0a1c063078de1eebd2241698257797635e manifest.json dashboard.html src icons LICENSE`.
 3. In the spare profile, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, select the downloaded ZIP (or extract it and select manifest.json). No signing, permanent installation, or normal-profile change.
 4. Use disposable test chats and normal manual submission only. Do not reuse a sensitive conversation. Disable duplicate legacy HUDs only in this QA profile.
 
