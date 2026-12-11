@@ -1,5 +1,9 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
+## Diagnostic capture (authorized; candidate pending CI)
+
+The user authorized a single diagnostic recording instead of another blind acceptance test. Once exact CI passes, freeze the diagnostic candidate and provide its artifact link. Use only a disposable profile/test chat. Expand HUD if needed; click **Record diagnostics**, then **Start**, manually submit one harmless greeting/marker prompt and let the HUD settle or show the conflict. Click **Download diagnostics** in that same tab before reloading or closing it. Upload `chat-signals-diagnostics.json` privately in the conversation. No screenshots, raw HTML, browser console, developer tools or repeated attempts needed. Capture is opt-in, local, bounded and stopped by export; it includes only structural equivalence labels and fixed transition codes, not raw values or messages. Do not commit the uploaded report to this public repository. A successful or failed diagnostic capture is not acceptance. Full live QA remains suspended.
+
 ## Fourth rejected candidate — QA suspended
 
 Historical [chat-signals-0.5.0-qa-4bd81d0a1c06](https://github.com/sguzman/chat-signals/actions/runs/48831165101/artifacts/16548710167) at exact commit `4bd81d0a1c063078de1eebd2241698257797635e`. All exact-commit workflows passed: checks 48831164701, manifest 48831164707, browser and installed-extension 48831165101. Artifact metadata verified: 93954 bytes, matching head, not expired, reported SHA-256 `8f27184bab3d2a90a32c8efc0012db874a711b2a172e8d28962adf9136021605`. Archive bytes not independently inspected.
