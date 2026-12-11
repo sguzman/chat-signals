@@ -20,7 +20,10 @@
   // Fixed diagnostics; never expose exception messages or page content.
   const recovery=Object.freeze({
     'new-chat-route':['Unsupported new-chat route','The current page is not a recognized regular or project new-chat landing. No automatic submission occurred.'],
-    'new-chat-composer':['New-chat composer not ready','The current page has no unique recognized empty-chat composer. No automatic submission occurred.'],
+    'new-chat-composer':['New-chat composer not ready','If a response is already present, do not resend it. Start from the assigned conversation when it is available. No automatic submission occurred.'],
+    'first-reply-review-complete':['First reply finished — review manually','The response completion was observed, but the user-message identity was ambiguous. No marker was acted on, draft prepared or intent saved.'],
+    'first-reply-review-timeout':['First reply observation expired','Completion was not independently verified within the observation deadline. Review the chat manually; no retry is scheduled.'],
+    'first-reply-review-interrupted':['First reply observation ended','The response or conversation changed before completion could be verified. Nothing was prepared or sent.'],
     'new-chat-submit-unseen':['First Send gesture not recognized','A conversation appeared without a recognized manual Send gesture. No automatic submission occurred.'],
     'new-chat-route-changed':['New-chat landing changed','The page left the armed landing before a verified assignment. No automatic submission occurred.'],
     'new-chat-scope-mismatch':['Assigned conversation scope did not match','The assigned route is not in the original armed scope, or the startup transition was not verified. No automatic submission occurred.'],
@@ -72,14 +75,14 @@
     const phase=Object.prototype.hasOwnProperty.call(phases,snapshot?.phase)?snapshot.phase:'unavailable';
     const active=['acquiring','armed','active','settling','delay','waiting','inserting','ready'].includes(phase);
     let detail=phases[blocked?'conflict':phase];
-    if(!blocked&&phase==='armed'&&snapshot.newChat===true)detail=snapshot.newChatAssigned?'Armed — verifying first user turn':snapshot.newChatSubmitted?'Armed — waiting for first conversation assignment':'Armed — manually send the first message in this new chat';
+    if(!blocked&&phase==='armed'&&snapshot.newChat===true)detail=snapshot.newChatReviewOnly?'Watching first reply — read-only; identity ambiguous':snapshot.newChatAssigned?'Armed — verifying first user turn':snapshot.newChatSubmitted?'Armed — waiting for first conversation assignment':'Armed — manually send the first message in this new chat';
     if(!blocked&&['delay','waiting'].includes(phase)&&Number.isSafeInteger(snapshot.seconds)&&snapshot.seconds>=0&&snapshot.seconds<=86400){
       const h=Math.floor(snapshot.seconds/3600),m=Math.floor(snapshot.seconds/60)%60,s=snapshot.seconds%60;
       const pad=n=>String(n).padStart(2,'0');
       detail+=' — '+(h?`${h}:${pad(m)}:${pad(s)}`:`${m}:${pad(s)}`);
       if(phase==='waiting'&&['agent','default'].includes(snapshot.source))detail+=' ('+snapshot.source+')';
     }
-    if(!blocked&&active&&Number.isSafeInteger(snapshot.count)&&Number.isSafeInteger(snapshot.max)&&snapshot.count>=0&&snapshot.max>=1&&snapshot.max<=100&&snapshot.count<=snapshot.max)
+    if(!blocked&&active&&!snapshot.newChatReviewOnly&&Number.isSafeInteger(snapshot.count)&&Number.isSafeInteger(snapshot.max)&&snapshot.count>=0&&snapshot.max>=1&&snapshot.max<=100&&snapshot.count<=snapshot.max)
       detail+=` — ${snapshot.count}/${snapshot.max} manual follow-ups`;
     if(!blocked&&phase==='ready'&&['MEDIUM','HIGH','KEEP'].includes(snapshot.reasoning))
       detail+=' — '+(snapshot.reasoning==='KEEP'?'Keep current reasoning':'Recommended reasoning: '+(snapshot.reasoning==='MEDIUM'?'Medium':'High'));
@@ -95,7 +98,7 @@
       detail+=': '+root.ChatSignalsAutomationSettings.events[reason][0];
     const advice=!blocked&&phase==='stopped'?diagnostic(reason):null;
     if(advice&&!Object.prototype.hasOwnProperty.call(root.ChatSignalsAutomationSettings?.events||{},reason))
-      detail+=': '+(reason==='observer-limit'&&snapshot.handoff===true?'Conversation length limit':advice[0]);
+      detail=reason==='first-reply-review-complete'?advice[0]:detail+': '+(reason==='observer-limit'&&snapshot.handoff===true?'Conversation length limit':advice[0]);
     if(!blocked&&phase==='stopped'&&snapshot.handoff===true){
       if(['CONTEXT_LIMIT','observer-limit'].includes(reason))detail+=' — handoff available';
     }
