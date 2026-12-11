@@ -158,7 +158,7 @@ test('new chat saves intent only after trusted assignment and registration',asyn
        setTimeout:()=>++serial,clearTimeout(){},addEventListener(){},removeEventListener(){}};
      const owner={live:()=>live,intentStatus:()=> 'unavailable',intentRegistration:()=>registration,
        intentMessage:action=>{requests.push(action);return Promise.resolve({ok:true,intent:'await-manual'});}};
-     const Runtime={create:({update})=>({start(prefs,options){starts++;assert.equal(options.firstSubmission,true);update({phase:'active',count:0,max:prefs.max});options.onArmed?.();return true;},stop(reason){update({phase:'stopped',reason});},wake(){},dispose(){}})};
+     const Runtime={create:({update})=>({start(prefs,options){starts++;assert.equal(options.firstSubmission,true);assert.equal(options.verifyFirst({evidence:{user}}),true);update({phase:'active',count:0,max:prefs.max});options.onArmed?.();return true;},stop(reason){update({phase:'stopped',reason});},wake(){},dispose(){}})};
      const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,DOM:{
        mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),
        pair:()=>({user,assistant:null,afterUser:false,body:null}),firstUser:()=>user},
@@ -274,16 +274,16 @@ test('same-turn ambiguity observes only independently witnessed first completion
  globalThis.ChatSignalsColor={identity:url=>url.includes('/c/')?{key:url}:null};globalThis.ChatSignalsRolloverNavigation={};
  globalThis.ChatSignalsRolloverEvidence={scopeFromURL:()=>({kind:'chat',scope:null}),create:()=>({clear(){}})};
  try{
-  for(const scenario of ['complete','body-unavailable','hydrated','hydrated-mismatch','hydrated-no-body','hydrated-registration-pending','wrong-witness','new-epoch','historical','notice','stop','navigate','timeout']){
+  for(const scenario of ['complete','body-unavailable','hydrated','hydrated-mismatch','hydrated-no-body','hydrated-registration-pending','wrong-witness','new-epoch','historical','notice','stop','site-stop','site-retry','navigate','timeout']){
    let handlers,view,live=null,serial=0,starts=0,writes=0,parses=0,resamples=0,metadata=[],body=scenario==='body-unavailable'?null:{},hydrated=false,user='u1',registration='registered';
-   const timers=new Map(),editor={},send={},main={querySelector:()=>null};
+   const timers=new Map(),listeners=new Map(),editor={},send={},main={querySelector:()=>null};
    const doc={getElementById:id=>id==='chat-signals-automation-hud'?{}:null};
-   const win={location:{href:'https://chatgpt.com/'},navigator:{locks:{}},addEventListener(){},removeEventListener(){},
+   const win={location:{href:'https://chatgpt.com/'},navigator:{locks:{}},addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name),
     setTimeout(fn,delay){timers.set(++serial,{fn,delay});return serial;},clearTimeout(id){timers.delete(id);}};
    const owner={live:()=>live,intentStatus:()=> 'disarmed',intentRegistration:()=> registration,metadata:v=>metadata.push(v),resample:()=>resamples++,intentMessage:action=>{if(action==='arm')writes++;return Promise.resolve({ok:true,intent:'disarmed'});}};
    const bridge=api.create({doc,win,owner,storage:{},modules:{Observer:observer,
     DOM:{mainScope:()=>main,composer:()=>({unique:true,editor,send,enabledSend:true}),pair:()=>({user,assistant:'a1',afterUser:true,body}),firstUserEvidence:()=>hydrated?{kind:'unique',id:scenario==='hydrated-mismatch'?'other':user}:{kind:'ambiguous',id:null,detail:'same-turn-conflict'},classifyBlocks(){parses++;throw Error('unexpected parse');}},Controller:{create:()=>({})},Core:{},
-    Runtime:{create:()=>({start(prefs,options){starts++;assert.equal(options.completedFirst,true);assert.equal(options.firstSubmission,true);assert.equal(options.verifyFirst({evidence:{user}}),true);options.onArmed?.();return true;},stop(){},wake(){},dispose(){}})},HUD:{mount:async x=>{handlers=x;return {update:v=>view=v,dispose(){}}}},Settings:{createStore:()=>({})}}});
+    Runtime:{create:()=>({start(prefs,options){starts++;assert.equal(options.completedFirst,true);assert.equal(options.firstSubmission,true);assert.equal(options.verifyFirst({evidence:{user}}),true);options.onArmed?.();return true;},stop(){},wake(){},dispose(){},manual(){}})},HUD:{mount:async x=>{handlers=x;return {update:v=>view=v,dispose(){}}}},Settings:{createStore:()=>({})}}});
    await bridge.mount();assert.equal(handlers.onStart({max:30}),true);
    assert.equal(bridge.newChatSubmit({type:'click',isTrusted:true,target:{closest:()=>send}}),true);
    win.location.href='https://chatgpt.com/c/synthetic-review';assert.equal(bridge.routeChanged(win.location.href),true);
@@ -293,6 +293,10 @@ test('same-turn ambiguity observes only independently witnessed first completion
    assert.equal(view.newChatReviewOnly,true,scenario+' local observation');assert.equal(metadata.at(-1).phase,'idle','no dashboard lease');
    assert.equal(timers.size,1,'only bounded deadline; no poll');assert.equal([...timers.values()][0].delay,3600000);
    if(scenario==='stop')handlers.onStop();
+   else if(['site-stop','site-retry'].includes(scenario)){
+    listeners.get('click')({type:'click',isTrusted:true,composedPath:()=>[],target:{closest:selector=>selector.includes(scenario==='site-stop'?'stop-button':'retry-button')?{}:null}});
+    assert.equal(view.reason,'manual-interference');assert.equal(timers.size,0,'site cancellation clears provisional deadline');
+   }
    else if(scenario==='navigate'){win.location.href='https://chatgpt.com/c/synthetic-other';bridge.routeChanged(win.location.href);}
    else if(scenario==='timeout'){const [id,timer]=[...timers.entries()][0];timers.delete(id);timer.fn();assert.equal(view.reason,'first-reply-review-timeout');}
    else{
