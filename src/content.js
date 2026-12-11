@@ -443,7 +443,7 @@
     // may return a different, persisted color and cause a visible color jump.
     // A deterministic fallback is used only if background registration fails.
     if(!globalThis.chrome?.runtime?.sendMessage){
-      applyHex(color.choose(key));ready(null);return;
+      intentRegistration={scope:nonce,status:'unavailable',registered:false};applyHex(color.choose(key));ready(null);return;
     }
     try{chrome.runtime.sendMessage({type:'chat-signals-register',
       key,documentToken,automationScope:nonce},answer=>{
@@ -451,11 +451,12 @@
       if(/^#[0-9a-f]{6}$/.test(answer?.hex||''))
         applyHex(answer.hex);
       else applyHex(color.choose(key));
-      if(answer?.automationRegistered===true){automationRegisteredScope=nonce;intentRegistration={scope:nonce,status:answer.intent};}
+      if(answer?.automationRegistered===true)automationRegisteredScope=nonce;
+      intentRegistration={scope:nonce,status:answer?.automationRegistered===true?answer.intent:'unavailable',registered:answer?.automationRegistered===true};
       ready(answer?.restored);
       automationBridge?.registeredIntent?.(intentRegistration?.scope===nonce?intentRegistration.status:'unavailable');
        automationBridge?.refreshMetadata?.();
-    });}catch{applyHex(color.choose(key));ready(null);}
+    });}catch{intentRegistration={scope:nonce,status:'unavailable',registered:false};applyHex(color.choose(key));ready(null);}
   }
   const STRUCTURAL=ASSISTANT+','+
     '[data-testid^="conversation-turn"],[data-turn-key],'+SHELL_USER+','+STOP+','+SEND+','+ACTION+','+
@@ -795,6 +796,7 @@
           }
         },
         intentStatus:()=>intentRegistration?.scope===routeNonce?intentRegistration.status:'unavailable',
+        intentRegistration:()=>intentRegistration?.scope!==routeNonce?'pending':intentRegistration.registered?'registered':'unavailable',
          intentMessage:action=>handoffMessage('chat-signals-manual-intent/v1',{action,scope:routeNonce}),
          openHandoff:request=>handoffMessage('chat-signals-handoff-open/v1',request),
         cancelHandoff:()=>handoffMessage('chat-signals-handoff-cancel/v1'),
