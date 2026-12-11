@@ -122,6 +122,7 @@ test('compact HUD keeps current status and Stop available without changing runti
    setPointerCapture(id){this.capture=id;}
    hasPointerCapture(id){return this.capture===id;}
    releasePointerCapture(id){if(this.capture===id)this.capture=null;}
+   focus(){this.focused=true;}
  }
  const body=new Node('body'),listeners={},win={innerWidth:1000,innerHeight:700,addEventListener(k,fn){listeners[k]=fn;},removeEventListener(k,fn){if(listeners[k]===fn)delete listeners[k];}};
  const walk=(node,predicate)=>predicate(node)?node:node.children.map(x=>walk(x,predicate)).find(Boolean);
@@ -169,5 +170,18 @@ test('compact HUD keeps current status and Stop available without changing runti
  listeners.keydown(key('Home'));assert.equal(host.style.left,initial);assert.equal(host.style.top,'384px');
  win.innerWidth=400;win.innerHeight=300;listeners.resize();assert.equal(host.style.left,'58px');assert.equal(host.style.top,'8px');
  assert.equal(starts,0);assert.equal(stops,1);assert.equal(writes,0,'movement cannot change run or storage');
+ const dismiss=button('×'),restore=button('Chat Signals'),section=walk(shadow,n=>n.id==='hud-panel');
+ assert.equal(dismiss.disabled,true,'active run cannot hide Stop');
+ dismiss.events.click({isTrusted:true});assert.equal(section.hidden,false);
+ instance.update({phase:'idle',intentStatus:'await-manual'});assert.equal(dismiss.disabled,true,'saved intent cannot hide Stop');
+ instance.update({phase:'idle',intentStatus:'disarmed'});assert.equal(dismiss.disabled,false);
+ dismiss.events.click({isTrusted:false});assert.equal(section.hidden,false);
+ dismiss.events.click({isTrusted:true});assert.equal(section.hidden,true);assert.equal(restore.hidden,false);assert.equal(restore.focused,true);
+ restore.events.click({isTrusted:false});assert.equal(section.hidden,true);
+ restore.events.click({isTrusted:true});assert.equal(section.hidden,false);assert.equal(restore.hidden,true);assert.equal(dismiss.focused,true);
+ dismiss.events.click({isTrusted:true});assert.equal(section.hidden,true);
+ instance.update({phase:'active'});assert.equal(section.hidden,false,'active state restores Stop');assert.equal(restore.hidden,true);
+ assert.equal(stop.disabled,false);
+ assert.equal(starts,0);assert.equal(stops,1);assert.equal(writes,0,'dismissal only changes UI');
  instance.dispose();assert.equal(host.removed,true);assert.equal(listeners.resize,undefined);assert.equal(listeners.keydown,undefined);
 });
