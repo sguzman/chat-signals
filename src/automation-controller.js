@@ -6,12 +6,13 @@
   const validId=x=>typeof x==='string'&&x.length>0&&x.length<=256;
   const HOUR=3600000;
   function create(core){
-    let run=null,pending=null,stage='idle',reason=null,last=null;
+    let run=null,pending=null,stage='idle',reason=null,last=null,readyReasoning=null;
     const snapshot=()=>Object.freeze({phase:stage,reason,count:run?.count??last?.count??0,max:run?.settings.max??last?.max??0,
-      dueAt:pending?.dueAt??null,source:pending?.source??null,milestone:pending?.milestone??last?.milestone??false});
+      dueAt:pending?.dueAt??null,source:pending?.source??null,milestone:pending?.milestone??last?.milestone??false,
+      reasoning:pending?.reasoning??readyReasoning});
     function stop(why='stopped',milestone=false){
       if(run)last={count:run.count,max:run.settings.max,milestone};
-      run=null;pending=null;stage='stopped';reason=why;return snapshot();
+      run=null;pending=null;readyReasoning=null;stage='stopped';reason=why;return snapshot();
     }
     function arm(e,prefs,now,lease){
       if(run)return snapshot();
@@ -27,7 +28,7 @@
         count:0,settings,deadline:now+HOUR,baselineUser:e.user??null,
         priorAssistant:adopt&&e.afterUser===true?null:e.assistant??null,user:adopt?e.user:null,
         sawActivity:adopt,revision:e.revision};
-      pending=null;reason=null;last=null;stage=adopt?'active':'armed';return snapshot();
+      pending=null;reason=null;last=null;readyReasoning=null;stage=adopt?'active':'armed';return snapshot();
     }
     function observe(e,now){
       if(!run)return snapshot();
@@ -42,7 +43,7 @@
         if(e.epoch===run.epoch)return snapshot();
         if(e.epoch!==run.epoch+1||e.historical!==false)return stop('epoch-changed');
         if(!activePhases.has(e.phase)&&e.phase!=='finished')return stop('unconfirmed-submission');
-        if(stage==='ready')run.count++;
+        if(stage==='ready'){run.count++;readyReasoning=null;}
         run.epoch=e.epoch;run.inFlight=false;run.sawActivity=e.seenActivity===true;
         stage='active';run.deadline=now+HOUR;
       }
@@ -79,6 +80,7 @@
       return decision;
     }
     function enterReady(e){
+      readyReasoning=pending?.reasoning??null;
       run.baselineUser=run.user;run.priorAssistant=e.assistant;
       run.user=null;run.sawActivity=false;run.inFlight=false;run.deadline=Number.MAX_SAFE_INTEGER;pending=null;stage='ready';
     }
@@ -103,8 +105,7 @@
       }
       const check=core.authorizeSend({...run,inFlight:false},e,blocks,pending,{...composer,empty:true},now);
       if(check.kind!=='prepare'){stop(check.reason||'schedule-mismatch');return Object.freeze({kind:'stop',reason:reason});}
-      run.baselineUser=run.user;run.priorAssistant=e.assistant;
-      run.user=null;run.sawActivity=false;run.inFlight=false;run.deadline=Number.MAX_SAFE_INTEGER;pending=null;stage='ready';
+      enterReady(e);
       return Object.freeze({kind:'ready',count:run.count});
     }
     return Object.freeze({arm,observe,plan,prepare,confirm,ready,stop,snapshot});
