@@ -325,7 +325,7 @@
      record('hud',{phase:finite(metadataView.phase,diagnosticPhases),reason:finite(metadataView.reason,diagnosticReasons),check:finite(metadataView.newChatCheck,diagnosticChecks),stage:finite(newChat?.stage,['armed','submitted','assigned']),reviewOnly:Boolean(newChat?.reviewOnly),intent:finite(intentStatus,['unavailable','disarmed','await-manual','suspended','saving','clearing'])});
      const offered=handoff?.snapshot()?.phase==='offered';
      const selectedReasoning=metadataView.phase==='ready'&&['MEDIUM','HIGH'].includes(metadataView.reasoning)?DOM.reasoningSelection(doc):null;
-     hud?.update({...metadataView,intentStatus,selectedReasoning,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&latest?.phase==='idle'&&latest.epoch===0&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
+     hud?.update({...metadataView,reminderOnly:owner.reminderOnly===true,intentStatus,selectedReasoning,reviewAvailable:!!landingURL&&metadataView.phase==='idle'&&latest?.phase==='idle'&&latest.epoch===0&&!review,review:review?{text:review.text,remaining:review.budget.max-review.budget.used}:null,handoff:offered,navigationAttempted:!!transportAttempt||navigation?.attempted()===true,remaining:offered?handoff.snapshot().budget.max-handoff.snapshot().budget.used:0});
    }
    function clearHandoff(reason='cancelled'){
      if(handoffTimer!==null){win.clearTimeout(handoffTimer);handoffTimer=null;}
@@ -546,7 +546,7 @@
      mounting=true;
      try{
        const store=Settings.createStore(storage);settingsStore=store;
-       runtime=Runtime.create({controller:Controller.create(Core),locks:win.navigator.locks,holdPromise:win.Promise||Promise,leaseEvent:event=>record('lease',{stage:finite(event.stage,['request','granted','denied','early-release','rejected-before-grant','rejected-after-grant']),category:finite(event.category,['promise-permission','other'])}),read,
+       runtime=Runtime.create({controller:Controller.create(Core),locks:owner.reminderOnly===true?owner.reminderLease:win.navigator.locks,reminderOnly:owner.reminderOnly===true,holdPromise:win.Promise||Promise,leaseEvent:event=>record('lease',{stage:finite(event.stage,['request','granted','denied','early-release','rejected-before-grant','rejected-after-grant']),category:finite(event.category,['promise-permission','other'])}),read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,
          legacy:()=>legacy()||!connected(),update:v=>{metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,onLengthLimit:offerLength,
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
@@ -569,7 +569,7 @@
            return {main:live.main,editor:c.editor,route:live.route,document:live.document,revision:attachmentRevision};
          };
          return root.ChatSignalsQoLAttachment?.attach({doc,win,readContext})||'unavailable';
-       },onStart:prefs=>{intentGeneration++;manualCheck=null;clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();if(!root.ChatSignalsColor?.identity(win.location.href))return armNewChat(prefs);return startWithIntent(prefs);},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();if(root.ChatSignalsColor?.identity(win.location.href))persistIntent('clear');else{intentGeneration++;manualCheck=null;intentStatus='unavailable';show();}}});
+       },onStart:prefs=>{intentGeneration++;manualCheck=null;clearReview();clearHandoff();noticeProjection=root.ChatSignalsRolloverEvidence?.create(Core);noticeOptIn=owner.reminderOnly!==true&&prefs.rolloverOffer===true;void root.ChatSignalsChime?.unlock();owner.syncRoute?.();if(!root.ChatSignalsColor?.identity(win.location.href))return armNewChat(prefs);return startWithIntent(prefs);},onStop:()=>{cancelNewChat();clearHandoff();noticeProjection?.clear();noticeOptIn=false;runtime.stop();if(root.ChatSignalsColor?.identity(win.location.href))persistIntent('clear');else{intentGeneration++;manualCheck=null;intentStatus='unavailable';show();}}});
        if(disposed||!hud){hud?.dispose();runtime?.dispose();return;}
        if(intentGeneration===0&&intentStatus==='unavailable')registeredIntent(owner.intentStatus?.());show();refreshMetadata();
      }catch{runtime?.dispose();hud?.dispose();for(const name of events)win.removeEventListener(name,gesture,true);win.removeEventListener('popstate',historyNavigation,true);}
