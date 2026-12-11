@@ -1,5 +1,9 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
+## Firefox compatibility gate (pending)
+
+Installed Firefox 161.0 reproduced the lock callback permission failure after grant for all four tested callback variants. The new extension-private port lease is under CI. Firefox is intentionally reminder-only in this candidate; no unsent draft or automatic handoff offer is authorized by this private lease. Chromium retains the shared Web Locks behavior. The new installed fixture must pass before packaging or a focused live check. Do not ask for human QA yet; the last candidate is rejected. Full parity remains incomplete.
+
 ## Evidence-backed remediation candidate — diagnostic retest completed
 
 Use [candidate fb02ce1c9f83](https://github.com/sguzman/chat-signals/actions/runs/48870936580/artifacts/16565759941) at exact commit `fb02ce1c9f834fb30482384a418dc73852cafc88`. Checks 48870936491, manifest 48870936534, browser/installed-extension 48870936580 all passed. Job 150286914209 confirms 101 DOM assertions per engine, landmark-shell-new startup reaching Ready and successful diagnostic export. Artifact metadata verified: 16565759941, 98145 bytes, matching head, not expired, digest sha256:4e4d7422f50d88dd8f4cc9d2eddb315fd26a22710f29f1e57c0b541c8b0fe11a. Archive bytes not independently inspected.
