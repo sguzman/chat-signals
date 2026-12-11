@@ -70,38 +70,41 @@ const probe=`(async()=>{
   try{
     const runtime=globalThis.ChatSignalsAutomationRuntime,controller=globalThis.ChatSignalsAutomationController,core=globalThis.ChatSignalsAutomationCore;
     const leaseKey='synthetic-firefox-isolated-lock';
+    const identity=()=>({key:'0123456789abcdef',documentToken:'0123456789abcdef0123456789abcdef',scope:1});
     const evidence={route:'fixture-route',document:'fixture-document',epoch:0,revision:0,phase:'idle',reason:'route-observed',confidence:'observed',historical:false,seenActivity:false,freshTerminal:false,user:null,assistant:null,afterUser:false};
     const make=()=>{
       const events=[];
-      const r=runtime.create({controller:controller.create(core),locks:navigator.locks,holdPromise:window.Promise,
+      const locks=globalThis.ChatSignalsAutomationLease.client({connect:name=>browser.runtime.connect({name}),identity});
+      const r=runtime.create({controller:controller.create(core),locks,reminderOnly:true,holdPromise:Promise,
         read:()=>({leaseKey,evidence,stopVisible:false,notice:false,body:null}),blocks:()=>[],composer:()=>null,
         insert:()=>{throw Error('unexpected-insertion');},legacy:()=>false,update:()=>{},leaseEvent:e=>events.push(e)});
       return {r,events};
     };
-    const held=async()=>Boolean((await navigator.locks.query()).held?.some(x=>x.name===leaseKey));
     for(const kind of ['void','sandbox','window','window-prebuilt'])await probeLock(kind);
     first=make();second=make();
     check(first.r.start({prepareDraft:false}),'first-start');
     check(await until(()=>['armed','stopped'].includes(first.r.snapshot().phase))&&first.r.snapshot().phase==='armed','first-arm');
     await sleep(300);
     check(first.r.snapshot().phase==='armed','first-lifetime');
-    check(await held(),'first-held');
     check(second.r.start({prepareDraft:false}),'second-request');
     check(await until(()=>second.r.snapshot().phase==='stopped'),'second-denial');
     check(second.r.snapshot().reason==='lease-unavailable','second-reason');
-    check(first.r.snapshot().phase==='armed'&&await held(),'first-survives-denial');
+    check(first.r.snapshot().phase==='armed','first-survives-denial');
     check(first.events.some(x=>x.stage==='granted')&&!first.events.some(x=>x.stage.startsWith('rejected')),'first-event');
     first.r.stop();
-    check(await until(async()=>!(await held())),'release');
+    await sleep(300);
     check(second.r.start({prepareDraft:false}),'second-reacquire');
     check(await until(()=>second.r.snapshot().phase==='armed'),'second-arm');
     await sleep(300);
-    check(second.r.snapshot().phase==='armed'&&await held(),'second-held');
+    check(second.r.snapshot().phase==='armed','second-held');
     second.r.stop();
-    check(await until(async()=>!(await held())),'second-release');
+    await sleep(300);
+    check(first.r.start({prepareDraft:true}),'first-reacquire');
+    check(await until(()=>first.r.snapshot().phase==='armed'),'first-rearmed');
+    first.r.stop();
     status('PASS');
   }catch(error){
-    const allowed=['first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release'];
+    const allowed=['first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release','first-reacquire','first-rearmed'];
     status('FAIL:'+ (allowed.includes(error?.message)?error.message:'unexpected'));
   }finally{
     // Only fixed test codes, booleans and the runtime's finite diagnostic
@@ -113,9 +116,10 @@ const probe=`(async()=>{
 })();`;
 try{
   await mkdir(extension);
-  for(const name of ['automation-core.js','automation-controller.js','automation-runtime.js'])await copyFile(path.join(root,'src',name),path.join(extension,name));
+  for(const name of ['automation-core.js','automation-controller.js','automation-runtime.js','automation-lease.js'])await copyFile(path.join(root,'src',name),path.join(extension,name));
   await writeFile(path.join(extension,'probe.js'),probe);
-  await writeFile(path.join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'Synthetic Firefox lock fixture',version:'1.0',browser_specific_settings:{gecko:{id:'lock-fixture@example.invalid'}},host_permissions:['http://127.0.0.1/*'],content_scripts:[{matches:['http://127.0.0.1/*'],js:['automation-core.js','automation-controller.js','automation-runtime.js','probe.js'],run_at:'document_idle'}]}));
+  await writeFile(path.join(extension,'background.js'),"const broker=ChatSignalsAutomationLease.broker({authorize:(sender,p)=>sender.id===browser.runtime.id&&sender.frameId===0&&sender.url.startsWith('http://127.0.0.1:')&&p.key==='0123456789abcdef'&&p.scope===1}); browser.runtime.onConnect.addListener(p=>broker.attach(p));");
+  await writeFile(path.join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'Synthetic Firefox lock fixture',version:'1.0',browser_specific_settings:{gecko:{id:'lock-fixture@example.invalid'}},host_permissions:['http://127.0.0.1/*'],background:{scripts:['automation-lease.js','background.js']},content_scripts:[{matches:['http://127.0.0.1/*'],js:['automation-core.js','automation-controller.js','automation-runtime.js','automation-lease.js','probe.js'],run_at:'document_idle'}]}));
   const xpi=path.join(temp,'fixture.xpi');
   execFileSync('zip',['-q','-r',xpi,'.'],{cwd:extension});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -138,8 +142,8 @@ try{
   }
   const diagnostics=await command('POST','/session/'+session+'/execute/sync',{script:"return document.documentElement.getAttribute('data-fixture-diagnostics');",args:[]});
   console.log('Synthetic Firefox lock diagnostics:',diagnostics||'unavailable');
-  assert.equal(result,'PASS','actual isolated Firefox content script holds, denies and releases lock');
-  console.log('PASS: installed Firefox MV3 isolated lock lifetime, contention and reacquisition');
+  assert.equal(result,'PASS','actual isolated Firefox extension port holds, denies and releases reminder lease');
+  console.log('PASS: installed Firefox MV3 extension-private reminder lease, contention and reacquisition');
 }finally{
   if(session)try{await command('DELETE','/session/'+session,undefined,10000);}catch{}
   if(driver)driver.kill();
