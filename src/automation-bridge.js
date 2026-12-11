@@ -546,7 +546,7 @@
      mounting=true;
      try{
        const store=Settings.createStore(storage);settingsStore=store;
-       runtime=Runtime.create({controller:Controller.create(Core),locks:owner.reminderOnly===true?owner.reminderLease:win.navigator.locks,reminderOnly:owner.reminderOnly===true,holdPromise:win.Promise||Promise,leaseEvent:event=>record('lease',{stage:finite(event.stage,['request','granted','denied','early-release','rejected-before-grant','rejected-after-grant']),category:finite(event.category,['promise-permission','other'])}),read,
+       runtime=Runtime.create({controller:Controller.create(Core),locks:owner.reminderOnly===true?owner.reminderLease:win.navigator.locks,reminderOnly:owner.reminderOnly===true,holdPromise:owner.reminderOnly===true?Promise:win.Promise||Promise,leaseEvent:event=>record('lease',{stage:finite(event.stage,['request','granted','denied','early-release','rejected-before-grant','rejected-after-grant']),category:finite(event.category,['promise-permission','other'])}),read,
          blocks:body=>DOM.classifyBlocks(body,el=>win.getComputedStyle(el)),composer,insert,
          legacy:()=>legacy()||!connected(),update:v=>{metadataView=v;show();refreshMetadata();},onContextLimit:offerHandoff,onLengthLimit:offerLength,
          alert:(reason,prefs)=>{const kind=Alerts?.stopEvent(reason);if(kind)Alerts.dispatch(kind,prefs,{
