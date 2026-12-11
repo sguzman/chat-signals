@@ -33,7 +33,16 @@ try{
  eq(getPair(owner).assistant,'assistant:turn:shared','role-qualified shell assistant identity');
  eq(dom.firstUser(main),'user:turn:shared','sole logical first user');
  const extraUser=document.createElement('div');extraUser.setAttribute('data-message-author-role','user');extraUser.setAttribute('data-message-id','other');main.append(extraUser);
- eq(dom.firstUser(main),null,'multiple logical users refused');extraUser.remove();
+ eq(dom.firstUser(main),null,'multiple logical users refused');
+ eq(dom.firstUserEvidence(main).kind,'ambiguous','multiple identities diagnosed');extraUser.remove();
+ owner=setup();
+ const outer=main.querySelector('[data-turn-key="u"]');outer.setAttribute('data-turn','user');
+ eq(dom.firstUser(main),'user:synthetic-u','nested role alias shares explicit turn');
+ eq(getPair(owner).user,dom.firstUser(main),'nested alias agrees with live pair');
+ outer.setAttribute('data-message-id','synthetic-conflict');
+ eq(dom.firstUserEvidence(main).kind,'ambiguous','conflicting explicit IDs are not merged');
+ owner=setup(true);
+ for(const el of main.querySelectorAll('[data-message-id]'))el.removeAttribute('data-message-id');
  eq(parse(owner).status,'CONTINUE','shell shared body marker');
  let body=getPair(owner).body;
  body.innerHTML='<p><strong>[[CONTINUE]]</strong></p>';
