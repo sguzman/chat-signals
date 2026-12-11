@@ -240,6 +240,14 @@ try{
  await press(b,'Start');
  await waitFor(b,async()=> (await status(b)).startsWith('Automation stopped'),'same conversation lease denial');
  await waitFor(b,async()=>Object.values(await slots()).some(x=>x.automation?.state.reason==='lease-unavailable'),'registry lease denial');
+ assert.ok(!(await status(b)).includes('Saved intent;'),'denied tab does not claim saved intent');
+ const deniedSlots=await slots();
+ const deniedId=Object.keys(deniedSlots).find(id=>deniedSlots[id].automation?.state.reason==='lease-unavailable');
+ const holderId=Object.keys(deniedSlots).find(id=>deniedSlots[id].automation?.state.phase==='armed');
+ assert.ok(deniedId&&holderId&&deniedId!==holderId,'distinct registered tabs');
+ await waitFor(a,async()=>worker.evaluate(async id=>!!(await chrome.storage.session.get('chatSignalsManualIntentV1')).chatSignalsManualIntentV1?.[id],holderId),'confirmed owner intent persisted');
+ const savedIntents=await worker.evaluate(async()=> (await chrome.storage.session.get('chatSignalsManualIntentV1')).chatSignalsManualIntentV1||{});
+ assert.ok(!Object.prototype.hasOwnProperty.call(savedIntents,deniedId),'denied lock request never persists intent');
  await a.page.bringToFront();
  await a.page.locator('#prompt-textarea').fill('synthetic start');
  await clickActiveComposerSend(a.page);
