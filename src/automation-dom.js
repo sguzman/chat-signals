@@ -113,6 +113,26 @@
     // The deepest role is also the role selected by the live tail walk;
     // the bridge still requires exact equality with that live witness.
     const wrapper=entries[0].turn;
+    // A role-only landmark can be outside the identified message shell,
+    // yet within the same explicit turn. It contributes no independent
+    // message ID. Accept only this narrow two-role shape, with a single
+    // valid shell matching the current tail witness, and no raw IDs.
+    // Do not infer identity from a shared wrapper alone.
+    if(wrapper&&entries.length===2&&entries[1].turn===wrapper){
+      const [landmark,shell]=entries;
+      const key=wrapper.getAttribute('data-turn-key');
+      const weak=landmark.node,strong=shell.node;
+      const shellKey=strong.getAttribute('data-content-search-unit-key');
+      if(/^[A-Za-z0-9_-]{1,200}$/.test(key||'')&&
+        weak.matches('[data-conversation-role="user"]')&&!weak.matches('[data-message-author-role="user"],[data-turn="user"],'+USER_SHELL)&&
+        !landmark.explicit&&!weak.hasAttribute('data-message-id')&&
+        strong.matches(USER_SHELL)&&!strong.matches('[data-message-author-role="user"],[data-turn="user"],[data-conversation-role="user"]')&&
+        !strong.hasAttribute('data-message-id')&&
+        /^[A-Za-z0-9_.:-]{1,240}$/.test(shellKey||'')&&shellKey.endsWith(':user')&&shellKey.length>5&&
+        visible(weak)&&visible(strong)&&follows(weak,strong)&&
+        landmark.id==='user:turn:'+key&&shell.id==='user:shell:'+shellKey&&
+        witness===shell.id)return result('unique',shell.id);
+    }
     if(wrapper&&entries.every(x=>x.turn===wrapper)&&entries.every(x=>entries.every(y=>
       x===y||x.node.contains(y.node)||y.node.contains(x.node)))){
       const raw=new Set(),shells=new Set();
