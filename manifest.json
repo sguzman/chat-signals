@@ -18,6 +18,7 @@
       "src/rollover-navigation.js",
       "src/rollover-broker.js",
       "src/rollover-worker.js",
+      "src/automation-intent.js",
       "src/background.js"
     ],
     "service_worker": "src/background.js"
