@@ -103,6 +103,93 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
       assert.equal(await hudPage.locator('#chat-signals-automation-hud').count(),0);
       console.log('PASS '+name+': trusted HUD drag, compact, keyboard, reset, resize and Stop');
     }finally{await hudPage.close();}
+    // Full content owner, DOM, state tracker, identity, bridge, controller,
+    // runtime and real Web Locks. The extension messaging boundary alone is
+    // synthetic here; all requests stay inside this disposable browser.
+    for(const scenario of [
+      {label:'existing',initial:'/c/synthetic-existing',assigned:'/c/synthetic-existing'},
+      {label:'regular-new',initial:'/',assigned:'/c/synthetic-assigned'},
+      {label:'project-new',initial:'/g/g-p-synthetic/project',assigned:'/g/g-p-synthetic/c/synthetic-assigned'}
+    ]){
+      const firstPage=await context.newPage();
+      try{
+        const old=scenario.label==='existing'?'<article data-turn-key="old-user"><div data-message-author-role="user" data-message-id="old-user">Earlier example</div></article><article data-turn-key="old-assistant"><div data-message-author-role="assistant" data-message-id="old-assistant"><div class="markdown"><p>Earlier reply</p><p>[[CONTINUE]]</p></div></div><button aria-label="Copy">Copy</button></article>':'';
+        const markup='<!doctype html><html><head><title>Synthetic first turn</title></head><body><main>'+old+
+          '<form><div id="prompt-textarea" contenteditable="true" role="textbox" style="min-height:24px">Example prompt</div><button type="button" data-testid="send-button">Send</button></form></main></body></html>';
+        await firstPage.route('https://chatgpt.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:markup}));
+        await firstPage.goto('https://chatgpt.com'+scenario.initial);
+        await firstPage.evaluate(({assigned})=>{
+          const fixture={shadow:null,sends:0,arms:0,clears:0,registration:null};
+          window.__firstTurnFixture=fixture;
+          const original=Element.prototype.attachShadow;
+          Element.prototype.attachShadow=function(options){
+            const result=original.call(this,options);
+            if(this.id==='chat-signals-automation-hud')fixture.shadow=result;
+            return result;
+          };
+          const store={get:async()=>({'chatSignalsAutomationV1.prepareDraft':false,'chatSignalsAutomationV1.delay':1,
+            'chatSignalsAutomationV1.desktop.ready':false}),set:async()=>{}};
+          Object.defineProperty(window,'chrome',{configurable:true,value:{storage:{local:store},runtime:{
+            onMessage:{addListener(){},removeListener(){}},
+            sendMessage(message,callback){
+              let answer={ok:true};
+              if(message.type==='chat-signals-register'){
+                fixture.registration={key:message.key,documentToken:message.documentToken,scope:message.automationScope};
+                answer={hex:'#123456',automationRegistered:true,intent:'disarmed'};
+              }else if(message.type==='chat-signals-manual-intent/v1'){
+                const registration=fixture.registration;
+                if(!registration||message.key!==registration.key||message.documentToken!==registration.documentToken||message.scope!==registration.scope)answer={ok:false};
+                else if(message.action==='arm'){fixture.arms++;answer={ok:true,intent:'await-manual'};}
+                else if(message.action==='clear'){fixture.clears++;answer={ok:true,intent:'disarmed'};}
+                else answer={ok:true,intent:fixture.arms>fixture.clears?'await-manual':'disarmed'};
+              }
+              if(typeof callback==='function')setTimeout(()=>callback(answer),0);
+            }
+          }}});
+          Object.defineProperty(window,'browser',{configurable:true,value:{storage:{local:store}}});
+          const form=document.querySelector('form'),editor=document.getElementById('prompt-textarea'),send=form.querySelector('button');
+          send.addEventListener('click',()=>{
+            fixture.sends++;
+            if(fixture.sends!==1)return;
+            if(location.pathname!==assigned)history.pushState({},'',assigned);
+            form.insertAdjacentHTML('beforebegin','<article data-turn-key="fresh-user"><div data-message-author-role="user" data-message-id="fresh-user">Example prompt</div></article><article data-turn-key="fresh-assistant"><div data-message-author-role="assistant" data-message-id="fresh-assistant"><div class="markdown"><p>Example reply</p></div></div></article>');
+            editor.textContent='';send.disabled=true;
+            const stop=document.createElement('button');stop.type='button';stop.dataset.testid='stop-button';stop.textContent='Stop generating';form.append(stop);
+            fixture.finish=()=>{
+              stop.remove();
+              const article=document.querySelector('[data-turn-key="fresh-assistant"]');
+              article.querySelector('.markdown').insertAdjacentHTML('beforeend','<p>[[CONTINUE]]</p>');
+              article.insertAdjacentHTML('beforeend','<button aria-label="Copy">Copy</button>');
+            };
+          });
+        },scenario);
+        const manifest=JSON.parse(await read('manifest.json'));
+        for(const file of manifest.content_scripts[0].js)await firstPage.addScriptTag({content:await read(file)});
+        await firstPage.waitForFunction(()=>{const s=__firstTurnFixture.shadow;return s&&[...s.querySelectorAll('button')].some(b=>b.textContent==='Start'&&!b.disabled);});
+        if(scenario.label==='existing')await firstPage.waitForFunction(()=>!!__firstTurnFixture.registration&&document.documentElement.dataset.chatSignalsState==='idle');
+        const start=await firstPage.evaluate(()=>{
+          const button=[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Start');
+          const r=button.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
+        });
+        await firstPage.mouse.click(start.x,start.y);
+        await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Armed'));
+        await firstPage.locator('button[data-testid="send-button"]').click();
+        await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Watching fresh response'));
+        await firstPage.waitForFunction(()=>__firstTurnFixture.arms===1);
+        await firstPage.evaluate(()=>__firstTurnFixture.finish());
+        await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Ready'),{},{timeout:12000});
+        assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.sends),1,name+' '+scenario.label+' no automatic submission');
+        assert.equal(await firstPage.locator('#prompt-textarea').textContent(),'',name+' '+scenario.label+' reminder-only');
+        const stop=await firstPage.evaluate(()=>{
+          const b=[...__firstTurnFixture.shadow.querySelectorAll('button')].find(b=>b.textContent==='Stop');
+          const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
+        });
+        await firstPage.mouse.click(stop.x,stop.y);
+        await firstPage.waitForFunction(()=>__firstTurnFixture.clears===1);
+        assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.sends),1);
+        console.log('PASS '+name+': full first-turn '+scenario.label+' manual reminder and Stop');
+      }finally{await firstPage.close();}
+    }
     await page.route('https://chatgpt.com/**',route=>route.fulfill({
       contentType:'text/html',body:html,status:200
     }));
