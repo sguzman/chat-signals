@@ -163,6 +163,26 @@ try{
    throw Error('Timed out: '+description+'; HUD='+await status(tab)+'; observer='+await tab.page.evaluate(()=>document.documentElement.dataset.chatSignalsState));
  }
  async function status(tab){return label((await hud(tab)).find(n=>attr(n,'id')==='status')||{children:[]});}
+ // The HUD details now have their own scroll container. CDP box
+ // coordinates alone can identify a clipped control. Scroll the specific
+ // closed-shadow element into view and verify its actual hit target.
+ async function clickHudNode(tab,node,description){
+   await tab.cdp.send('DOM.scrollIntoViewIfNeeded',{nodeId:node.nodeId});
+   const {object}=await tab.cdp.send('DOM.resolveNode',{nodeId:node.nodeId});
+   try{
+     const {result}=await tab.cdp.send('Runtime.callFunctionOn',{
+       objectId:object.objectId,returnByValue:true,functionDeclaration:`function(){
+         const r=this.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+         const hit=this.getRootNode().elementFromPoint(x,y);
+         return {x,y,visible:r.width>0&&r.height>0&&x>=0&&y>=0&&x<innerWidth&&y<innerHeight,
+           hit:hit===this||this.contains(hit)};
+       }`
+     });
+     const p=result.value;
+     assert.ok(p?.visible&&p.hit,description+' must be visible and hit-testable: '+JSON.stringify(p));
+     await tab.page.mouse.click(p.x,p.y);
+   }finally{await tab.cdp.send('Runtime.releaseObject',{objectId:object.objectId});}
+ }
  async function press(tab,name){
    await tab.page.bringToFront();
    let button;
@@ -170,9 +190,7 @@ try{
      button=(await hud(tab)).find(n=>n.nodeName==='BUTTON'&&label(n)===name);
      return button&&attr(button,'disabled')===null&&attr(button,'hidden')===null;
    },name+' enabled');
-   const {model}=await tab.cdp.send('DOM.getBoxModel',{nodeId:button.nodeId});
-   const q=model.content;
-   await tab.page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);
+   await clickHudNode(tab,button,name);
  }
  const a=await visit(),b=await visit();
  let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
@@ -288,9 +306,7 @@ try{
  assert.ok(labelNode,'handoff setting exists');
  const checkbox=flatten(labelNode).find(n=>n.nodeName==='INPUT');
  assert.ok(checkbox,'handoff checkbox exists');
- const {model:checkboxModel}=await h.cdp.send('DOM.getBoxModel',{nodeId:checkbox.nodeId});
- const q=checkboxModel.content;
- await h.page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);
+ await clickHudNode(h,checkbox,'handoff opt-in');
  await waitFor(h,async()=>worker.evaluate(async()=> (await chrome.storage.local.get('chatSignalsAutomationV1.rolloverOffer'))['chatSignalsAutomationV1.rolloverOffer']===true),'opt-in saved');
  await press(h,'⚙');
  await waitFor(h,async()=> (await hud(h)).some(n=>attr(n,'id')==='settings'&&attr(n,'hidden')!==null),'settings closed');
@@ -304,9 +320,7 @@ try{
  // trusted browser input, no page-accessible production test hook.
  const inputNode=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-input');
  assert.ok(inputNode,'checkpoint input');
- const {model:inputModel}=await h.cdp.send('DOM.getBoxModel',{nodeId:inputNode.nodeId});
- const iq=inputModel.content;
- await h.page.mouse.click((iq[0]+iq[4])/2,(iq[1]+iq[5])/2);
+ await clickHudNode(h,inputNode,'checkpoint input');
  await h.page.keyboard.insertText('Synthetic repo checkpoint: finish test gate.');
  await press(h,'Prepare resume prompt');
  const preview=(await hud(h)).find(n=>attr(n,'id')==='checkpoint-preview');
@@ -321,9 +335,13 @@ try{
  await press(h,'Open project / new chat');
  assert.equal(context.pages().length,pageCount,'wrong scope refused');
  await h.page.evaluate(()=>document.querySelector('nav a').href='/g/g-p-synthetic/project');
- const opened=context.waitForEvent('page');
+ // A failed click must not become an unhandled event rejection during
+ // context teardown; report the original failure with synthetic status.
+ const opened=context.waitForEvent('page',{timeout:15000}).then(page=>({page}),error=>({error}));
  await press(h,'Open project / new chat');
- const next=await opened;
+ const outcome=await opened;
+ assert.ok(outcome.page,'matching handoff must open one tab; '+String(outcome.error||'')+'; HUD='+await status(h));
+ const next=outcome.page;
  // Extension-created navigation can precede Playwright's route attachment.
  // DNS for the real host is blocked in this disposable fixture. Once the
  // exact browser-created tab is attached, explicitly load the intercepted
@@ -453,9 +471,7 @@ try{
    const node=(await hud(qtab)).find(n=>n.nodeName==='LABEL'&&label(n)===labelText);
    assert.ok(node,'QoL setting exists');
    const input=flatten(node).find(n=>n.nodeName==='INPUT');
-   await qtab.cdp.send('DOM.scrollIntoViewIfNeeded',{nodeId:input.nodeId});
-   const {model}=await qtab.cdp.send('DOM.getBoxModel',{nodeId:input.nodeId});
-   const q=model.content;await qtab.page.mouse.click((q[0]+q[4])/2,(q[1]+q[5])/2);
+   await clickHudNode(qtab,input,'QoL preference');
    await waitFor(qtab,async()=>worker.evaluate(async k=>(await chrome.storage.local.get(k))[k]===true,'chatSignalsAutomationV1.'+key),'QoL preference saved');
  }
  await enable('Current-message navigation','messageJump');
