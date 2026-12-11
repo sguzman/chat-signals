@@ -1,0 +1,97 @@
+// Installed Firefox MV3 test, not page-world script injection.
+// Loopback synthetic page only; no authenticated account or ChatGPT requests.
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,copyFile,writeFile,rm} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {spawn,execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const temp=await mkdtemp(path.join(tmpdir(),'chat-signals-firefox-lock-'));
+const extension=path.join(temp,'extension');
+const server=createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Local lock fixture</title><body>Local lock fixture</body>');});
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let driver=null,session=null,driverFailed=false;
+const port=4444;
+async function command(method,route,body,timeout=30000){
+  const response=await fetch('http://127.0.0.1:'+port+route,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(timeout)});
+  const result=await response.json();
+  if(!response.ok)throw Error('WebDriver '+method+' failed: '+(result.value?.error||response.status));
+  return result.value;
+}
+const probe=`(async()=>{
+  const status=value=>document.documentElement.setAttribute('data-fixture-result',value);
+  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const check=(condition,code)=>{if(!condition)throw Error(code);};
+  const until=async fn=>{for(let i=0;i<100;i++){if(await fn())return true;await sleep(50);}return false;};
+  let first,second;
+  try{
+    const runtime=globalThis.ChatSignalsAutomationRuntime,controller=globalThis.ChatSignalsAutomationController,core=globalThis.ChatSignalsAutomationCore;
+    const leaseKey='synthetic-firefox-isolated-lock';
+    const evidence={route:'fixture-route',document:'fixture-document',epoch:0,revision:0,phase:'idle',reason:'route-observed',confidence:'observed',historical:false,seenActivity:false,freshTerminal:false,user:null,assistant:null,afterUser:false};
+    const make=()=>{
+      const events=[];
+      const r=runtime.create({controller:controller.create(core),locks:navigator.locks,holdPromise:window.Promise,
+        read:()=>({leaseKey,evidence,stopVisible:false,notice:false,body:null}),blocks:()=>[],composer:()=>null,
+        insert:()=>{throw Error('unexpected-insertion');},legacy:()=>false,update:()=>{},leaseEvent:e=>events.push(e)});
+      return {r,events};
+    };
+    const held=async()=>Boolean((await navigator.locks.query()).held?.some(x=>x.name===leaseKey));
+    first=make();second=make();
+    check(first.r.start({prepareDraft:false}),'first-start');
+    check(await until(()=>first.r.snapshot().phase==='armed'),'first-arm');
+    await sleep(300);
+    check(first.r.snapshot().phase==='armed','first-lifetime');
+    check(await held(),'first-held');
+    check(second.r.start({prepareDraft:false}),'second-request');
+    check(await until(()=>second.r.snapshot().phase==='stopped'),'second-denial');
+    check(second.r.snapshot().reason==='lease-unavailable','second-reason');
+    check(first.r.snapshot().phase==='armed'&&await held(),'first-survives-denial');
+    check(first.events.some(x=>x.stage==='granted')&&!first.events.some(x=>x.stage.startsWith('rejected')),'first-event');
+    first.r.stop();
+    check(await until(async()=>!(await held())),'release');
+    check(second.r.start({prepareDraft:false}),'second-reacquire');
+    check(await until(()=>second.r.snapshot().phase==='armed'),'second-arm');
+    await sleep(300);
+    check(second.r.snapshot().phase==='armed'&&await held(),'second-held');
+    second.r.stop();
+    check(await until(async()=>!(await held())),'second-release');
+    status('PASS');
+  }catch(error){
+    const allowed=['first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release'];
+    status('FAIL:'+ (allowed.includes(error?.message)?error.message:'unexpected'));
+  }finally{first?.r.dispose();second?.r.dispose();}
+})();`;
+try{
+  await mkdir(extension);
+  for(const name of ['automation-core.js','automation-controller.js','automation-runtime.js'])await copyFile(path.join(root,'src',name),path.join(extension,name));
+  await writeFile(path.join(extension,'probe.js'),probe);
+  await writeFile(path.join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'Synthetic Firefox lock fixture',version:'1.0',browser_specific_settings:{gecko:{id:'lock-fixture@example.invalid'}},host_permissions:['http://127.0.0.1/*'],content_scripts:[{matches:['http://127.0.0.1/*'],js:['automation-core.js','automation-controller.js','automation-runtime.js','probe.js'],run_at:'document_idle'}]}));
+  const xpi=path.join(temp,'fixture.xpi');
+  execFileSync('zip',['-q','-r',xpi,'.'],{cwd:extension});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  driver=spawn('geckodriver',['--host','127.0.0.1','--port',String(port)],{stdio:'ignore'});
+  driver.on('error',()=>{driverFailed=true;});
+  let ready=false;
+  for(let i=0;i<80&&!driverFailed;i++){try{ready=(await command('GET','/status',undefined,1000)).ready===true;}catch{}if(ready)break;await sleep(100);}
+  assert.ok(ready,'geckodriver ready');
+  const created=await command('POST','/session',{capabilities:{alwaysMatch:{browserName:'firefox','moz:firefoxOptions':{args:['-headless'],prefs:{'app.update.enabled':false,'datareporting.healthreport.uploadEnabled':false,'toolkit.telemetry.enabled':false}}}}},60000);
+  session=created.sessionId;
+  assert.ok(session,'disposable Firefox session');
+  await command('POST','/session/'+session+'/moz/addon/install',{path:xpi,temporary:true});
+  await command('POST','/session/'+session+'/url',{url:'http://127.0.0.1:'+server.address().port+'/'});
+  let result=null;
+  for(let i=0;i<100;i++){
+    result=await command('POST','/session/'+session+'/execute/sync',{script:"return document.documentElement.getAttribute('data-fixture-result');",args:[]});
+    if(result)break;
+    await sleep(150);
+  }
+  assert.equal(result,'PASS','actual isolated Firefox content script holds, denies and releases lock');
+  console.log('PASS: installed Firefox MV3 isolated lock lifetime, contention and reacquisition');
+}finally{
+  if(session)try{await command('DELETE','/session/'+session,undefined,10000);}catch{}
+  if(driver)driver.kill();
+  server.close();
+  await rm(temp,{recursive:true,force:true});
+}
