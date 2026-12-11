@@ -92,3 +92,17 @@ test('native selection verification is advisory and never assumes an unknown eff
  assert.equal(show('HIGH','HIGH','active').includes('Selection matches'),false);
  assert.equal(show('HIGH','HIGH','ready',true).includes('Selection matches'),false);
 });
+
+test('persisted intent is advisory and remains explicitly clearable',()=>{
+ const view=(intentStatus,phase='idle',blocked=false)=>hud.presentation({phase,intentStatus},blocked);
+ assert.equal(view('await-manual').canStart,true);
+ assert.equal(view('await-manual').canStop,true);
+ assert.equal(view('await-manual').active,false);
+ assert.equal(view('await-manual').detail.includes('Start to monitor a fresh manual turn'),true);
+ assert.equal(view('suspended').canStart,false);
+ assert.equal(view('suspended').canStop,true);
+ assert.equal(view('saving').canStop,true);
+ assert.equal(view('clearing').canStart,false);
+ assert.equal(view('unavailable','stopped').canStop,true);
+ assert.equal(view('await-manual','idle',true).canStart,false);
+});
