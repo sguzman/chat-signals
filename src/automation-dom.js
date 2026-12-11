@@ -70,8 +70,8 @@
   // Only the already-inspected first-turn role nodes are described.
   // Equality labels are local to one snapshot, not hashes or identifiers.
   // No text, HTML, URLs, classes, arbitrary attributes or values escape.
-  function diagnosticStructure(entries){
-    const groups={raw:new Map(),shell:new Map(),turn:new Map(),resolved:new Map()};
+  function diagnosticStructure(entries,witness){
+    const groups={raw:new Map(),shell:new Map(),turn:new Map(),turnKey:new Map(),resolved:new Map()};
     const group=(map,value)=>{
       if(value==null)return 0;
       if(!map.has(value))map.set(value,map.size+1);
@@ -85,15 +85,15 @@
       return {index:i,tag:tag(node),roleMask:(node.matches('[data-message-author-role="user"]')?1:0)|
         (node.matches('[data-turn="user"]')?2:0)|(node.matches('[data-conversation-role="user"]')?4:0)|(node.matches(USER_SHELL)?8:0),
         parents:entries.map((x,j)=>x.node!==node&&x.node.contains(node)?j:-1).filter(j=>j>=0),
-        turn:group(groups.turn,turn),turnKeyValid:typeof turnKey==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(turnKey),
+        turn:group(groups.turn,turn),turnKey:group(groups.turnKey,turnKey),turnKeyValid:typeof turnKey==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(turnKey),
         raw:group(groups.raw,raw),actualRaw:group(groups.raw,attr(actual,'data-message-id')),
         rawValid:typeof raw==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(raw),
         shell:group(groups.shell,shell),shellValid:typeof shell==='string'&&/^[A-Za-z0-9_.:-]{1,240}$/.test(shell)&&shell.endsWith(':user')&&shell.length>5,
-        resolved:group(groups.resolved,id),namespace:id==null?'none':id.startsWith('user:shell:')?'shell':id.startsWith('user:turn:')?'turn':'message',
+        resolved:group(groups.resolved,id),matchesWitness:Boolean(id&&id===witness),namespace:id==null?'none':id.startsWith('user:shell:')?'shell':id.startsWith('user:turn:')?'turn':'message',
         explicit:Boolean(explicit),visible:visible(node)};
     })};
   }
-  function firstUserEvidence(main,report=null){
+  function firstUserEvidence(main,report=null,witness=null){
     let structure=null;
     const result=(kind,id=null,detail=null)=>{
       if(typeof report==='function')try{report({kind,detail,structure});}catch{/* diagnosis never affects proof */}
@@ -106,7 +106,7 @@
     const entries=nodes.map(node=>({node,id:directId(node,'user'),
       turn:node.closest('[data-turn-key]'),
       explicit:node.hasAttribute('data-message-id')||!!node.closest(USER_SHELL)}));
-    if(typeof report==='function')try{structure=diagnosticStructure(entries);}catch{/* no raw exception */}
+    if(typeof report==='function')try{structure=diagnosticStructure(entries,witness);}catch{/* no raw exception */}
     // A shell key and a message ID are different identifier namespaces.
     // On one containment chain in one explicit turn, one of each may
     // describe the same role. Verify both namespaces independently.
