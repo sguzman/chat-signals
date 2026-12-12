@@ -1,6 +1,6 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
-## Firefox compatibility candidate — focused reminder check
+## Firefox compatibility candidate — rejected after focused reminder check
 
 Use [candidate eaa1cf4073cc](https://github.com/sguzman/chat-signals/actions/runs/48883809767/artifacts/16574255695) at exact commit `eaa1cf4073cca9e0f349e78640a8ca4a0a700d3d`. Node 48883809603, manifest 48883809419 and browser/installed-extension 48883809767 all passed. Job 150332060302 confirms real installed Firefox 161.0 private lease acquisition, contention, release and reacquisition, while the original page-lock failure remains reproducible. The installed probe exercises the real broker/client/runtime with a synthetic authorizer; production registration and live ChatGPT are not yet verified. Artifact metadata verified (100852 bytes, matching head, not expired); archive bytes not independently inspected.
 
@@ -14,7 +14,7 @@ Reply with a short greeting, followed by these two standalone lines:
 [[CONTINUE]]
 ```
 
-Expected: Watching fresh response then Ready — type continue and send manually, with Firefox reminder only. No draft or automatic handoff offer; leave composer untouched. Download diagnostics in the same tab and upload privately whether success or failure. Do not retry on failure. No screenshots required. Full parity remains incomplete; no broad QA, production installation or legacy changes.
+Result: the private report confirmed first-user identity resolved and response completed, but the live runtime still used the failing Web Locks callback and stopped after grant with Promise permission rejection. Do not repeat this candidate. Production selector now uses a Firefox/unknown-engine private reminder default and positive Chromium detection, with explicit mode diagnostics and installed regression exercising that selector. New CI pending; no new candidate or user testing requested. Full parity remains incomplete.
 
 ## Evidence-backed remediation candidate — diagnostic retest completed
 
