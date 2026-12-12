@@ -45,3 +45,16 @@ test('handshake timeout releases ungranted client and ignores late authorizer',a
  await flush();assert.equal(f.timers.size,1);f.expire();await pending;allow(true);await flush();
  assert.equal(calls,0);assert.equal(f.timers.size,0);
 });
+
+
+test('transport selection does not require Firefox-only content API',()=>{
+ const choose=(userAgent,hasBrowserInfo=false)=>lease.transport({userAgent,hasBrowserInfo});
+ assert.equal(choose('Mozilla/5.0 (X11; Linux x86_64; rv:160.0) Gecko/20100101 Firefox/160.0'),'extension-reminder');
+ assert.equal(choose('Mozilla/5.0 Firefox/161.0 Chrome/141.0'),'extension-reminder');
+ assert.equal(choose('Mozilla/5.0 Chrome/141.0',true),'extension-reminder');
+ assert.equal(choose('Mozilla/5.0 Chrome/141.0'),'shared-web-lock');
+ assert.equal(choose('Mozilla/5.0 Chromium/141.0'),'shared-web-lock');
+ assert.equal(choose('Mozilla/5.0 AppleWebKit/605.1.15 Safari/605.1.15'),'extension-reminder');
+ assert.equal(choose(''),'extension-reminder');
+ assert.equal(lease.transport(),'extension-reminder');
+});
