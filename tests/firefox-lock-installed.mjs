@@ -1,7 +1,7 @@
 // Installed Firefox MV3 test, not page-world script injection.
 // Loopback synthetic page only; no authenticated account or ChatGPT requests.
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,copyFile,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,copyFile,readFile,writeFile,rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {spawn,execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -70,7 +70,7 @@ const probe=`(async()=>{
   try{
     const runtime=globalThis.ChatSignalsAutomationRuntime,controller=globalThis.ChatSignalsAutomationController,core=globalThis.ChatSignalsAutomationCore;
     const leaseKey='synthetic-firefox-isolated-lock';
-    const identity=()=>({key:'0123456789abcdef',documentToken:'0123456789abcdef0123456789abcdef',scope:1});
+    const identity=()=>({key:ChatSignalsColor.hash('chat:synthetic-chat'),documentToken:'0123456789abcdef0123456789abcdef',scope:1});
     const evidence={route:'fixture-route',document:'fixture-document',epoch:0,revision:0,phase:'idle',reason:'route-observed',confidence:'observed',historical:false,seenActivity:false,freshTerminal:false,user:null,assistant:null,afterUser:false};
     const policy=globalThis.ChatSignalsAutomationLease;
     const hasBrowserInfo=typeof browser?.runtime?.getBrowserInfo==='function'||typeof globalThis.chrome?.runtime?.getBrowserInfo==='function';
@@ -88,6 +88,28 @@ const probe=`(async()=>{
       return {r,events};
     };
     for(const kind of ['void','sandbox','window','window-prebuilt'])await probeLock(kind);
+    // Actual background registration and browser-owned tab URL checks.
+    const options={ifAvailable:true,mode:'exclusive'};
+    const rejected=async payload=>{
+      let called=false;
+      const client=policy.client({connect:name=>browser.runtime.connect({name}),identity:()=>payload});
+      const result=await client.request(leaseKey,options,()=>{called=true;}).then(()=>false,()=>true);
+      return result&&!called;
+    };
+    check(await rejected(identity()),'unregistered-rejected');
+    const {key,documentToken,scope}=identity();
+    const register=await browser.runtime.sendMessage({type:'chat-signals-register',key,documentToken,automationScope:scope});
+    check(register?.automationRegistered===true,'production-register');
+    check(register?.intent==='disarmed','production-session');
+    check(await rejected({...identity(),scope:2}),'wrong-scope-rejected');
+    check(await rejected({...identity(),documentToken:'f'.repeat(32)}),'wrong-document-rejected');
+    check(await rejected({...identity(),key:'f'.repeat(16)}),'wrong-key-rejected');
+    history.pushState({},'','/c/synthetic-other');
+    await sleep(300);
+    check(await rejected(identity()),'wrong-live-route-rejected');
+    history.replaceState({},'','/c/synthetic-chat');
+    await sleep(300);
+    observations.push({kind:'production-registration',accepted:true,invalidScopesRejected:true});
     first=make();second=make();
     check(first.r.start({prepareDraft:false}),'first-start');
     check(await until(()=>['armed','stopped'].includes(first.r.snapshot().phase))&&first.r.snapshot().phase==='armed','first-arm');
@@ -111,7 +133,7 @@ const probe=`(async()=>{
     first.r.stop();
     status('PASS');
   }catch(error){
-    const allowed=['production-transport','without-browser-info','first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release','first-reacquire','first-rearmed'];
+    const allowed=['unregistered-rejected','production-register','production-session','wrong-scope-rejected','wrong-document-rejected','wrong-key-rejected','wrong-live-route-rejected','production-transport','without-browser-info','first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release','first-reacquire','first-rearmed'];
     status('FAIL:'+ (allowed.includes(error?.message)?error.message:'unexpected'));
   }finally{
     // Only fixed test codes, booleans and the runtime's finite diagnostic
@@ -123,13 +145,30 @@ const probe=`(async()=>{
 })();`;
 try{
   await mkdir(extension);
-  for(const name of ['automation-core.js','automation-controller.js','automation-runtime.js','automation-lease.js'])await copyFile(path.join(root,'src',name),path.join(extension,name));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const origin='http://127.0.0.1:'+server.address().port;
+  const manifest=JSON.parse(await readFile(path.join(root,'manifest.json'),'utf8'));
+  const backgroundScripts=manifest.background.scripts.map(p=>path.basename(p));
+  for(const name of new Set([...backgroundScripts,'automation-core.js','automation-controller.js','automation-runtime.js','automation-lease.js'])){
+    if(name==='background.js')continue;
+    await copyFile(path.join(root,'src',name),path.join(extension,name));
+  }
+  // Test-only origin substitution. Production registration, strict session
+  // reads, sender/frame checks, key/document/scope checks and broker remain
+  // unchanged. No access to a real ChatGPT page or account.
+  let background=await readFile(path.join(root,'src','background.js'),'utf8');
+  const replaceOnce=(oldValue,newValue)=>{
+    assert.equal(background.split(oldValue).length,2,'expected origin check');
+    background=background.replace(oldValue,newValue);
+  };
+  replaceOnce("url.protocol==='https:'&&url.hostname==='chatgpt.com'","url.origin==="+JSON.stringify(origin));
+  replaceOnce(String.raw`!/^https:\/\/chatgpt\.com\//.test(sender.url||'')`,"!(sender.url||'').startsWith("+JSON.stringify(origin+'/')+")");
+  replaceOnce(String.raw`!/^https:\/\/chatgpt\.com\//.test(sender.url||sender.tab.url||'')`,"!(sender.url||sender.tab.url||'').startsWith("+JSON.stringify(origin+'/')+")");
+  await writeFile(path.join(extension,'background.js'),background);
   await writeFile(path.join(extension,'probe.js'),probe);
-  await writeFile(path.join(extension,'background.js'),"const broker=ChatSignalsAutomationLease.broker({authorize:(sender,p)=>sender.id===browser.runtime.id&&sender.frameId===0&&sender.url.startsWith('http://127.0.0.1:')&&p.key==='0123456789abcdef'&&p.scope===1}); browser.runtime.onConnect.addListener(p=>broker.attach(p));");
-  await writeFile(path.join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'Synthetic Firefox lock fixture',version:'1.0',browser_specific_settings:{gecko:{id:'lock-fixture@example.invalid'}},host_permissions:['http://127.0.0.1/*'],background:{scripts:['automation-lease.js','background.js']},content_scripts:[{matches:['http://127.0.0.1/*'],js:['automation-core.js','automation-controller.js','automation-runtime.js','automation-lease.js','probe.js'],run_at:'document_idle'}]}));
+  await writeFile(path.join(extension,'manifest.json'),JSON.stringify({manifest_version:3,name:'Synthetic Firefox lock fixture',version:'1.0',browser_specific_settings:{gecko:{id:'lock-fixture@example.invalid'}},permissions:manifest.permissions,host_permissions:['http://127.0.0.1/*'],background:{scripts:backgroundScripts},content_scripts:[{matches:['http://127.0.0.1/*'],js:['color.js','automation-core.js','automation-controller.js','automation-runtime.js','automation-lease.js','probe.js'],run_at:'document_idle'}]}));
   const xpi=path.join(temp,'fixture.xpi');
   execFileSync('zip',['-q','-r',xpi,'.'],{cwd:extension});
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   driver=spawn('geckodriver',['--host','127.0.0.1','--port',String(port)],{stdio:'ignore'});
   driver.on('error',()=>{driverFailed=true;});
   let ready=false;
@@ -140,7 +179,7 @@ try{
   assert.ok(session,'disposable Firefox session');
   console.log('Installed Firefox version:',created.capabilities?.browserVersion||'unknown');
   await command('POST','/session/'+session+'/moz/addon/install',{path:xpi,temporary:true});
-  await command('POST','/session/'+session+'/url',{url:'http://127.0.0.1:'+server.address().port+'/'});
+  await command('POST','/session/'+session+'/url',{url:origin+'/c/synthetic-chat'});
   let result=null;
   for(let i=0;i<100;i++){
     result=await command('POST','/session/'+session+'/execute/sync',{script:"return document.documentElement.getAttribute('data-fixture-result');",args:[]});
@@ -150,7 +189,7 @@ try{
   const diagnostics=await command('POST','/session/'+session+'/execute/sync',{script:"return document.documentElement.getAttribute('data-fixture-diagnostics');",args:[]});
   console.log('Synthetic Firefox lock diagnostics:',diagnostics||'unavailable');
   assert.equal(result,'PASS','actual isolated Firefox extension port holds, denies and releases reminder lease');
-  console.log('PASS: installed Firefox MV3 extension-private reminder lease, contention and reacquisition');
+  console.log('PASS: installed Firefox MV3 production registration, private reminder lease, contention and reacquisition');
 }finally{
   if(session)try{await command('DELETE','/session/'+session,undefined,10000);}catch{}
   if(driver)driver.kill();
