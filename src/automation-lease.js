@@ -76,7 +76,7 @@
  function transport({userAgent='',hasBrowserInfo=false}={}){
    const ua=typeof userAgent==='string'?userAgent:'';
    if(hasBrowserInfo===true||/\b(?:Firefox|FxiOS)\//i.test(ua))return 'extension-reminder';
-   if(/\b(?:Chrome|Chromium|Edg)\//i.test(ua))return 'shared-web-lock';
+   if(/\b(?:Chrome|Chromium|HeadlessChrome|Edg)\//i.test(ua))return 'shared-web-lock';
    return 'extension-reminder';
  }
  const api=Object.freeze({PORT,broker,client,transport});
