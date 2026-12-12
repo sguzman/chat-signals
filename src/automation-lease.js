@@ -70,7 +70,16 @@
    }
    return Object.freeze({request});
  }
- const api=Object.freeze({PORT,broker,client});
+ // getBrowserInfo is not necessarily exposed in a content script.
+ // Only a positive Chromium classification may select the existing shared
+ // lock. Firefox and unknown engines use the non-mutating reminder lane.
+ function transport({userAgent='',hasBrowserInfo=false}={}){
+   const ua=typeof userAgent==='string'?userAgent:'';
+   if(hasBrowserInfo===true||/\b(?:Firefox|FxiOS)\//i.test(ua))return 'extension-reminder';
+   if(/\b(?:Chrome|Chromium|Edg)\//i.test(ua))return 'shared-web-lock';
+   return 'extension-reminder';
+ }
+ const api=Object.freeze({PORT,broker,client,transport});
  root.ChatSignalsAutomationLease=api;
  if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);
