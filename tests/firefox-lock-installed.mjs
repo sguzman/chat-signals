@@ -72,10 +72,17 @@ const probe=`(async()=>{
     const leaseKey='synthetic-firefox-isolated-lock';
     const identity=()=>({key:'0123456789abcdef',documentToken:'0123456789abcdef0123456789abcdef',scope:1});
     const evidence={route:'fixture-route',document:'fixture-document',epoch:0,revision:0,phase:'idle',reason:'route-observed',confidence:'observed',historical:false,seenActivity:false,freshTerminal:false,user:null,assistant:null,afterUser:false};
+    const policy=globalThis.ChatSignalsAutomationLease;
+    const hasBrowserInfo=typeof browser?.runtime?.getBrowserInfo==='function'||typeof globalThis.chrome?.runtime?.getBrowserInfo==='function';
+    const transport=policy.transport({userAgent:navigator.userAgent,hasBrowserInfo});
+    observations.push({kind:'production-transport',hasBrowserInfo,transport});
+    check(transport==='extension-reminder','production-transport');
+    check(policy.transport({userAgent:navigator.userAgent,hasBrowserInfo:false})==='extension-reminder','without-browser-info');
     const make=()=>{
       const events=[];
-      const locks=globalThis.ChatSignalsAutomationLease.client({connect:name=>browser.runtime.connect({name}),identity});
-      const r=runtime.create({controller:controller.create(core),locks,reminderOnly:true,holdPromise:Promise,
+      const reminderOnly=transport==='extension-reminder';
+      const locks=reminderOnly?policy.client({connect:name=>browser.runtime.connect({name}),identity}):navigator.locks;
+      const r=runtime.create({controller:controller.create(core),locks,reminderOnly,holdPromise:Promise,
         read:()=>({leaseKey,evidence,stopVisible:false,notice:false,body:null}),blocks:()=>[],composer:()=>null,
         insert:()=>{throw Error('unexpected-insertion');},legacy:()=>false,update:()=>{},leaseEvent:e=>events.push(e)});
       return {r,events};
@@ -104,7 +111,7 @@ const probe=`(async()=>{
     first.r.stop();
     status('PASS');
   }catch(error){
-    const allowed=['first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release','first-reacquire','first-rearmed'];
+    const allowed=['production-transport','without-browser-info','first-start','first-arm','first-lifetime','first-held','second-request','second-denial','second-reason','first-survives-denial','first-event','release','second-reacquire','second-arm','second-held','second-release','first-reacquire','first-rearmed'];
     status('FAIL:'+ (allowed.includes(error?.message)?error.message:'unexpected'));
   }finally{
     // Only fixed test codes, booleans and the runtime's finite diagnostic
