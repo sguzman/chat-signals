@@ -240,7 +240,7 @@
   // Firefox's isolated content-script Web Locks callback fails even for
   // void return values. Use extension-private reminder ownership instead.
   // A live port is the lease; worker teardown disconnects the client.
-  if(firefoxContext&&root.ChatSignalsAutomationLease&&chrome.runtime.onConnect){
+  if(root.ChatSignalsAutomationLease&&chrome.runtime.onConnect){
     const broker=root.ChatSignalsAutomationLease.broker({authorize:(sender,payload)=>serialize(async()=>{
       if(sender?.id!==chrome.runtime.id||sender.frameId!==0||!Number.isInteger(sender.tab?.id)||
          !/^https:\/\/chatgpt\.com\//.test(sender.url||''))return false;
