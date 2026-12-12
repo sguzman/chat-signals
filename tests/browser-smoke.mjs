@@ -139,6 +139,19 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
             'chatSignalsAutomationV1.desktop.ready':false}),set:async()=>{}};
           Object.defineProperty(window,'chrome',{configurable:true,value:{storage:{local:store},runtime:{
             onMessage:{addListener(){},removeListener(){}},
+            connect({name}){
+              const event=()=>{const listeners=[];return {addListener:fn=>listeners.push(fn),fire:v=>{for(const fn of listeners)fn(v);}};};
+              let closed=false;
+              const a={name,onMessage:event(),onDisconnect:event()},b={name,sender:{},onMessage:event(),onDisconnect:event()};
+              a.disconnect=b.disconnect=()=>{if(closed)return;closed=true;a.onDisconnect.fire();b.onDisconnect.fire();};
+              a.postMessage=v=>{if(closed)throw Error('closed');b.onMessage.fire(v);};
+              b.postMessage=v=>{if(closed)throw Error('closed');a.onMessage.fire(v);};
+              fixture.broker??=ChatSignalsAutomationLease.broker({authorize:(_sender,p)=>{
+                const r=fixture.registration;
+                return !!r&&p.key===r.key&&p.documentToken===r.documentToken&&p.scope===r.scope;
+              }});
+              fixture.broker.attach(b);fixture.portRequests=(fixture.portRequests||0)+1;return a;
+            },
             sendMessage(message,callback){
               let answer={ok:true};
               if(message.type==='chat-signals-register'){
@@ -231,6 +244,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
           assert.equal(exported.suggestedFilename(),'chat-signals-diagnostics.json');
           const raw=await readFile(await exported.path(),'utf8'),report=JSON.parse(raw);
           assert.equal(report.schema,'chat-signals-first-turn-diagnostics/v1');
+          assert.ok(report.events.some(e=>e.event==='transport'&&e.data.kind===(name==='firefox'?'extension-reminder':'shared-web-lock')));
           assert.ok(report.events.some(e=>e.event==='manual-submit'));
           assert.ok(report.events.some(e=>e.event==='route-assigned'));
           assert.ok(report.events.some(e=>e.event==='first-user-structure'&&e.data.detail==='same-turn-conflict'&&e.data.structure.roles.length===2));
@@ -244,6 +258,7 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
         }
         await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Watching fresh response'));
         await firstPage.waitForFunction(()=>__firstTurnFixture.arms===1);
+        assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.portRequests||0),name==='firefox'?1:0,'production transport selection');
         await firstPage.evaluate(()=>__firstTurnFixture.finish());
         await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Ready'),{},{timeout:12000});
         assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.sends),1,name+' '+scenario.label+' no automatic submission');
