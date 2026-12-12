@@ -258,7 +258,15 @@ for(const [name,engine] of [['firefox',firefox],['chromium',chromium]]){
         }
         await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Watching fresh response'));
         await firstPage.waitForFunction(()=>__firstTurnFixture.arms===1);
-        assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.portRequests||0),name==='firefox'?1:0,'production transport selection');
+        const selected=await firstPage.evaluate(()=>({
+          requests:__firstTurnFixture.portRequests||0,
+          transport:ChatSignalsAutomationLease.transport({userAgent:navigator.userAgent,
+            hasBrowserInfo:typeof window.browser?.runtime?.getBrowserInfo==='function'||typeof window.chrome?.runtime?.getBrowserInfo==='function'}),
+          // Only synthetic test-engine identity, never an authenticated UA.
+          family:/\bFirefox\//.test(navigator.userAgent)?'Firefox':/\bHeadlessChrome\//.test(navigator.userAgent)?'HeadlessChrome':/\bChrome\//.test(navigator.userAgent)?'Chrome':'other'
+        }));
+        assert.equal(selected.transport,name==='firefox'?'extension-reminder':'shared-web-lock','production selector: '+JSON.stringify(selected));
+        assert.equal(selected.requests,name==='firefox'?1:0,'production transport selection: '+JSON.stringify(selected));
         await firstPage.evaluate(()=>__firstTurnFixture.finish());
         await firstPage.waitForFunction(()=>__firstTurnFixture.shadow.getElementById('status').textContent.startsWith('Ready'),{},{timeout:12000});
         assert.equal(await firstPage.evaluate(()=>__firstTurnFixture.sends),1,name+' '+scenario.label+' no automatic submission');
