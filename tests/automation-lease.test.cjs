@@ -54,6 +54,8 @@ test('transport selection does not require Firefox-only content API',()=>{
  assert.equal(choose('Mozilla/5.0 Chrome/141.0',true),'extension-reminder');
  assert.equal(choose('Mozilla/5.0 Chrome/141.0'),'shared-web-lock');
  assert.equal(choose('Mozilla/5.0 Chromium/141.0'),'shared-web-lock');
+ assert.equal(choose('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.7390.37 Safari/537.36'),'shared-web-lock');
+ assert.equal(choose('Mozilla/5.0 Firefox/160.0 HeadlessChrome/141.0'),'extension-reminder');
  assert.equal(choose('Mozilla/5.0 AppleWebKit/605.1.15 Safari/605.1.15'),'extension-reminder');
  assert.equal(choose(''),'extension-reminder');
  assert.equal(lease.transport(),'extension-reminder');
