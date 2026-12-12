@@ -29,6 +29,7 @@
    function beginDiagnostics(){
      if(disposed)return false;
      diagnostics={started:Date.now(),recording:true,events:[],sequence:0,dropped:0,last:Object.create(null)};
+     record('transport',{kind:finite(owner.leaseTransport,['extension-reminder','shared-web-lock'])});
      show();return true;
    }
    function exportDiagnostics(){
