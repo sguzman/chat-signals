@@ -108,7 +108,7 @@
     if(!blocked&&((phase==='armed'&&snapshot.newChatAssigned===true)||(phase==='stopped'&&reason==='new-chat-evidence-timeout'))&&Object.prototype.hasOwnProperty.call(firstTurnChecks,snapshot.newChatCheck))
       detail+=' — '+firstTurnChecks[snapshot.newChatCheck];
     const guidance=phase==='stopped'&&!blocked?(advice?.[1]||(reason==='stopped'?'':'Inspect the latest response and draft before starting again. No automatic retry.')):'';
-    if(!blocked&&snapshot?.reminderOnly===true)detail+=' — Firefox reminder only';
+    if(!blocked&&snapshot?.reminderOnly===true)detail+=' — Extension reminder only';
     const intent=snapshot?.intentStatus;
     if(!blocked&&intent==='await-manual'&&!active)detail+=' — Saved intent; send a fresh manual turn for reminders, or Start';
     if(!blocked&&intent==='suspended')detail+=' — Saved intent belongs to another conversation';
