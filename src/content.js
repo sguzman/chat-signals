@@ -787,14 +787,17 @@
         return new Promise(resolve=>{try{chrome.runtime.sendMessage({type,key:color.hash(current.key),documentToken,...extra},
           ack=>resolve(chrome.runtime.lastError?{ok:false}:ack||{ok:false}));}catch{resolve({ok:false});}});
       }
-      const firefoxReminder=typeof globalThis.browser?.runtime?.getBrowserInfo==='function'||typeof globalThis.chrome?.runtime?.getBrowserInfo==='function';
-      const reminderLease=firefoxReminder&&globalThis.ChatSignalsAutomationLease?.client({
+      const leasePolicy=globalThis.ChatSignalsAutomationLease;
+      const leaseTransport=leasePolicy?.transport({userAgent:navigator.userAgent,
+        hasBrowserInfo:typeof globalThis.browser?.runtime?.getBrowserInfo==='function'||typeof globalThis.chrome?.runtime?.getBrowserInfo==='function'})||'extension-reminder';
+      const reminderOnly=leaseTransport==='extension-reminder';
+      const reminderLease=reminderOnly&&leasePolicy?.client({
         connect:name=>chrome.runtime.connect({name}),
         identity:()=>!disposed&&stateReady&&current&&automationRegisteredScope===routeNonce&&
           color.identity(location.href)?.key===current.key?{key:color.hash(current.key),documentToken,scope:routeNonce}:null
       });
       automationBridge=bridge.create({doc:document,win:window,modules,storage,owner:{
-        reminderOnly:firefoxReminder,reminderLease,
+        reminderOnly,reminderLease,leaseTransport,
         resample:schedule,
         syncRoute(){
           if(color.identity(location.href)?.key!==current?.key){
