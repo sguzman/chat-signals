@@ -1,5 +1,21 @@
 # Chat Signals 0.5.0 — A06 manual-first acceptance
 
+## Firefox production integration candidate — focused reminder check
+
+Use [candidate 4ec3f1c8133d](https://github.com/sguzman/chat-signals/actions/runs/48923682631/artifacts/16593434508) at exact commit `4ec3f1c8133dd192116d50406d252a35dbc1b53a`. Checks 48923682682, manifest 48923682625 and browser/installed-extension 48923682631 passed. Job 150468797599 verifies actual installed Firefox 161.0 selector and production background registration/port authorization in a disposable loopback fixture, including stale or invalid scopes and contention/release. Artifact metadata verified (101218 bytes, matching head, not expired); archive bytes not independently inspected. No authenticated site test performed by CI.
+
+Remove the previous temporary add-on via about:debugging and close its disposable test tabs. Extract the exact new ZIP and select its manifest.json (not the previous extracted directory). Open a fresh disposable chat. Start Record diagnostics. Verify HUD shows Extension reminder only. If absent, download diagnostics without submitting anything; do not repeat. Otherwise click Start and manually send once:
+
+```text
+Reply with a short greeting, followed by these two standalone lines:
+
+[[REASONING: KEEP]]
+
+[[CONTINUE]]
+```
+
+Expected Ready with Firefox reminder-only operation: no unsent draft, automatic submission or handoff offer. Download the diagnostic report and upload privately on either outcome. No screenshots required; no retries. Broad QA, draft parity, production installation and legacy changes remain suspended.
+
 ## Firefox compatibility candidate — rejected after focused reminder check
 
 Use [candidate eaa1cf4073cc](https://github.com/sguzman/chat-signals/actions/runs/48883809767/artifacts/16574255695) at exact commit `eaa1cf4073cca9e0f349e78640a8ca4a0a700d3d`. Node 48883809603, manifest 48883809419 and browser/installed-extension 48883809767 all passed. Job 150332060302 confirms real installed Firefox 161.0 private lease acquisition, contention, release and reacquisition, while the original page-lock failure remains reproducible. The installed probe exercises the real broker/client/runtime with a synthetic authorizer; production registration and live ChatGPT are not yet verified. Artifact metadata verified (100852 bytes, matching head, not expired); archive bytes not independently inspected.
